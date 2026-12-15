@@ -1,7 +1,7 @@
 # ===========================================================================
 # Stage 1: Dependencies (cached layer -- only rebuilds when DESCRIPTION changes)
 # ===========================================================================
-FROM rocker/r-ver:4.4.2 AS deps
+FROM rocker/r-ver:4.6.1 AS deps
 
 # Headless rgl (no X11 display in Docker)
 ENV RGL_USE_NULL=TRUE
