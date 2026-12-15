@@ -105,7 +105,8 @@ R_EXE="/mnt/c/Program Files/R/R-4.6.1/bin/Rscript.exe"
 
 **renv and R versions:**
 - `renv.lock` records **R 4.6.1** and renv 1.3.1, and is written from Windows R 4.6.1 (the R RStudio uses). To refresh it, run `renv::update()` and then `renv::snapshot()` from Windows R in the project. After pulling a lockfile change, run `renv::restore()`.
-- WSL's native R 4.6.1 (`/usr/local/bin/Rscript` -> `/opt/R/4.6.1`, installed with rig) can restore the same lockfile into its own library for Linux-side runs. Posit Package Manager binaries make that fast: `renv::restore(repos = c(CRAN = "https://p3m.dev/cran/__linux__/noble/latest"))`.
+- WSL's native R 4.6.1 (`/usr/local/bin/Rscript` -> `/opt/R/4.6.1`, installed with rig) can restore the same lockfile into its own library for Linux-side runs. Posit Package Manager binaries make that fast; keep CRAN as a fallback, because P3M can lag CRAN by a day or more: `renv::restore(repos = c(P3M = "https://p3m.dev/cran/__linux__/noble/latest", CRAN = "https://cloud.r-project.org"))`. The rgl binary (needed by RCDT) does not load without the system library `libGLU.so.1` (Ubuntu package `libglu1-mesa`).
+- A Linux `renv::restore()` that relinked renv into the project library rewrote `renv/activate.R` with an unfilled `..md5..` placeholder and LF line endings (seen 2026-12-15), after which R fails at startup with "object '..md5..' not found". Restore the committed file with `git checkout -- renv/activate.R`; do not commit the rewrite.
 - A lockfile written for R 4.5 cannot be restored on R 4.6: base64enc 0.1-3 does not compile there (`SETLENGTH` left R's API).
 - RCDT was archived on CRAN on 2026-01-15. The lock pins the archived 1.3.0, which renv builds from source (Rtools45 on Windows). putior is pinned to a GitHub commit.
 - CI does not use the lockfile: `setup-r-dependencies` installs from `DESCRIPTION`, and `inst/shiny-app/.rscignore` keeps `renv.lock` out of the shinyapps.io bundle.
