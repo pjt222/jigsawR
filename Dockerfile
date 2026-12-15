@@ -25,6 +25,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libjpeg-dev \
     libwebp-dev \
     zlib1g-dev \
+    libuv1-dev \
     git \
     && rm -rf /var/lib/apt/lists/*
 
