@@ -84,10 +84,10 @@ log_error("Failed to process {.file {filename}}")
 
 ## WSL R Execution
 
-This project is developed in WSL with R installed on Windows:
+This project is developed in WSL with R 4.6.1 installed on Windows:
 
 ```bash
-R_EXE="/mnt/c/Program Files/R/R-4.5.0/bin/Rscript.exe"
+R_EXE="/mnt/c/Program Files/R/R-4.6.1/bin/Rscript.exe"
 
 # Run script files (PREFERRED)
 "$R_EXE" inst/examples/generate_puzzles.R
@@ -101,6 +101,14 @@ R_EXE="/mnt/c/Program Files/R/R-4.5.0/bin/Rscript.exe"
 - `.Rprofile` auto-activates renv - don't use `--vanilla`
 - Complex `-e` commands may fail with Exit code 5 due to shell escaping
 - **Best practice**: Use script files for anything beyond trivial commands
+- Windows `Rscript.exe` needs a Windows path for a script outside the repo: pass `"$(wslpath -m <file>)"`
+
+**renv and R versions:**
+- `renv.lock` records **R 4.6.1** and renv 1.3.1, and is written from Windows R 4.6.1 (the R RStudio uses). To refresh it, run `renv::update()` and then `renv::snapshot()` from Windows R in the project. After pulling a lockfile change, run `renv::restore()`.
+- WSL's native R 4.6.1 (`/usr/local/bin/Rscript` -> `/opt/R/4.6.1`, installed with rig) can restore the same lockfile into its own library for Linux-side runs. Posit Package Manager binaries make that fast: `renv::restore(repos = c(CRAN = "https://p3m.dev/cran/__linux__/noble/latest"))`.
+- A lockfile written for R 4.5 cannot be restored on R 4.6: base64enc 0.1-3 does not compile there (`SETLENGTH` left R's API).
+- RCDT was archived on CRAN on 2026-01-15. The lock pins the archived 1.3.0, which renv builds from source (Rtools45 on Windows). putior is pinned to a GitHub commit.
+- CI does not use the lockfile: `setup-r-dependencies` installs from `DESCRIPTION`, and `inst/shiny-app/.rscignore` keeps `renv.lock` out of the shinyapps.io bundle.
 
 ## Quarto Documentation
 
