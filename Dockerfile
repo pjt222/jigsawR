@@ -83,4 +83,8 @@ WORKDIR /app
 
 EXPOSE 7860
 
+# Shiny >= 1.16 refuses WebSocket connections whose Origin does not match the
+# Host header. Allow the Space's public origin in case the proxy rewrites Host.
+ENV SHINY_WEBSOCKET_ALLOWED_ORIGINS=https://pjt222-jigsawr.hf.space
+
 CMD ["Rscript", "-e", "shiny::runApp('/app', host='0.0.0.0', port=7860, launch.browser=FALSE)"]
