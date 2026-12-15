@@ -47,6 +47,16 @@ RUN Rscript -e " \
   remotes::install_github('stla/RCDT'); \
 "
 
+# install.packages() only warns when a package fails, so stop the build here
+RUN Rscript -e " \
+  required <- c('Rcpp', 'ggplot2', 'ggfx', 'viridis', 'config', 'cli', 'rlang', \
+    'shiny', 'bslib', 'bsicons', 'shinyjs', 'colourpicker', 'waiter', \
+    'rsvg', 'magick', 'zip', 'scales', 'ambient', 'png', 'base64enc', \
+    'deldir', 'snic', 'ggforce', 'data.table', 'RCDT'); \
+  missing <- required[!vapply(required, requireNamespace, logical(1), quietly = TRUE)]; \
+  if (length(missing)) stop('R packages failed to install: ', paste(missing, collapse = ', ')); \
+"
+
 # ===========================================================================
 # Stage 2: Application (fast rebuild on code changes)
 # ===========================================================================
