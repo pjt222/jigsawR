@@ -81,6 +81,9 @@ test_that("parse_piles with a puzzle refuses foreign ids and caps the total (#14
   expect_error(parse_piles("1-2@100", puzzle_result = puzzle), "not in the puzzle")
   expect_error(parse_piles("1 : 100000", puzzle_result = puzzle), "not in the puzzle")
   expect_equal(parse_piles("1-2@4", puzzle_result = puzzle, validate = FALSE), list(c(1L, 2L, 4L)))
+  # An id too large for an integer is refused, not dropped as NA
+  expect_error(suppressWarnings(parse_piles("1-2-3000000000", puzzle_result = puzzle)), "not in the puzzle")
+  expect_error(suppressWarnings(parse_piles("1-2@3000000000", puzzle_result = puzzle)), "not in the puzzle")
 
   # All groups together may name max(10 * 4, 1000) = 1000 ids
   at_cap <- paste(rep("all", 250), collapse = ",")

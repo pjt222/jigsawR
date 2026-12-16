@@ -2,11 +2,11 @@
 
 ## Bug Fixes
 
-* `parse_piles()` checks a range's bounds before building it. Piece ids start
-  at 1 and must fit in an integer. With a puzzle, a range beyond the piece
-  count is an error; without one, a range may span at most 10,000 pieces.
-  Before, a short string such as `"1:100000"` could occupy `generate_puzzle()`
-  for minutes (#145)
+* `parse_piles()` checks a range's bounds before building it. A range must
+  start at 1 or above and fit in an integer. With a puzzle, a range beyond
+  the piece count is an error; without one, a range may span at most 10,000
+  pieces. Before, a short string such as `"1:100000"` could occupy
+  `generate_puzzle()` for minutes (#145)
 * With a puzzle, `parse_piles()` refuses an id that is not one of its pieces,
   and all groups of one string together may name at most `max(10 * n, 1000)`
   ids, `n` being the number of pieces (#145)
