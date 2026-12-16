@@ -92,6 +92,12 @@
 #'   \item Special keywords: "center", "ring1", "R1", "C2", etc.
 #' }
 #'
+#' Limits (Issue #145): piece IDs start at 1. With \code{puzzle_result},
+#' every piece named must belong to the puzzle, and all groups together may
+#' name at most \code{max(10 * n, 1000)} pieces, repeats included, where
+#' \code{n} is the number of pieces. Without it, a range may span at most
+#' 10,000 pieces.
+#'
 #' @examples
 #' # Simple pair
 #' parse_piles("1-2")
@@ -131,9 +137,42 @@ parse_piles <- function(piles, puzzle_result = NULL, validate = TRUE) {
   # Parse each group. Keywords such as "inner" walk every piece, so each is
   # resolved once per call and reused (Issue #145)
   keyword_cache <- new.env(parent = emptyenv())
-  groups <- lapply(group_strings, function(gs) {
-    parse_piles_group(gs, puzzle_result, keyword_cache)
-  })
+
+  # With a puzzle, the ids of all groups together are capped, and the cap is
+  # checked while the groups are built (Issue #145)
+  n_pieces <- if (is.null(puzzle_result)) 0L else length(puzzle_result$pieces)
+  max_total_ids <- if (n_pieces > 0) {
+    max(piles_ids_per_piece * n_pieces, piles_min_total_ids)
+  } else {
+    Inf
+  }
+
+  groups <- vector("list", length(group_strings))
+  total_ids <- 0
+  for (group_number in seq_along(group_strings)) {
+    group_pieces <- parse_piles_group(group_strings[[group_number]], puzzle_result, keyword_cache)
+    total_ids <- total_ids + length(group_pieces)
+    if (total_ids > max_total_ids) {
+      cli::cli_abort(c(
+        "PILES string names more than {max_total_ids} pieces in all.",
+        "i" = "With a puzzle of {n_pieces} pieces, the groups may name at most {max_total_ids} pieces together, repeats included."
+      ))
+    }
+    groups[group_number] <- list(group_pieces)
+  }
+
+  # With a puzzle, every id must be one of its pieces
+  if (n_pieces > 0) {
+    all_ids <- unlist(groups, use.names = FALSE)
+    outside_ids <- all_ids[!is.na(all_ids) & (all_ids < 1 | all_ids > n_pieces)]
+    if (length(outside_ids) > 0) {
+      first_outside_id <- outside_ids[[1]]
+      cli::cli_abort(c(
+        "PILES names piece {first_outside_id}, which is not in the puzzle.",
+        "i" = "The puzzle has {n_pieces} pieces, numbered 1 to {n_pieces}."
+      ))
+    }
+  }
 
   # Flatten any nested lists and remove empty
 
@@ -276,6 +315,17 @@ parse_piles_structure <- function(str, puzzle_result = NULL, keyword_cache = NUL
 #' With a puzzle, a range is limited by the puzzle's piece count instead.
 #' @noRd
 piles_max_range_length <- 10000L
+
+#' Cap on the ids all groups of one PILES string may name together, per piece
+#' of the puzzle (Issue #145). Fusing every pair of neighbours as its own
+#' group names each piece about six times in a hexagonal grid, so ten leaves
+#' room; small puzzles get at least \code{piles_min_total_ids}.
+#' @noRd
+piles_ids_per_piece <- 10L
+
+#' Smallest cap on the ids of one PILES string with a puzzle (Issue #145)
+#' @noRd
+piles_min_total_ids <- 1000L
 
 #' Expand a PILES range after checking its bounds (internal)
 #'

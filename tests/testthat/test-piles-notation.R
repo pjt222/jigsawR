@@ -71,6 +71,37 @@ test_that("parse_piles checks a range's length before building it (#145)", {
   expect_error(parse_piles("1-1:100000", puzzle_result = puzzle), "beyond")
 })
 
+test_that("parse_piles with a puzzle refuses foreign ids and caps the total (#145)", {
+  puzzle <- generate_puzzle(
+    type = "rectangular", grid = c(2, 2), size = c(100, 100),
+    seed = 1, save_files = FALSE
+  )
+
+  # Every id must be one of the puzzle's 4 pieces
+  expect_error(parse_piles("1-2@100", puzzle_result = puzzle), "not in the puzzle")
+  expect_error(parse_piles("1 : 100000", puzzle_result = puzzle), "not in the puzzle")
+  expect_equal(parse_piles("1-2@4", puzzle_result = puzzle, validate = FALSE), list(c(1L, 2L, 4L)))
+
+  # All groups together may name max(10 * 4, 1000) = 1000 ids
+  at_cap <- paste(rep("all", 250), collapse = ",")
+  over_cap <- paste(rep("all", 251), collapse = ",")
+  expect_length(parse_piles(at_cap, puzzle_result = puzzle, validate = FALSE), 250)
+  expect_error(parse_piles(over_cap, puzzle_result = puzzle, validate = FALSE), "at most 1000")
+
+  # Without a puzzle neither limit applies
+  expect_equal(parse_piles("1-2@100"), list(c(1L, 2L, 100L)))
+})
+
+test_that("generate_puzzle rejects fusion ids outside the puzzle (#145)", {
+  expect_error(
+    generate_puzzle(
+      type = "rectangular", grid = c(3, 4), size = c(400, 300),
+      seed = 42, fusion_groups = "1-2000000000", save_files = FALSE
+    ),
+    "not in the puzzle"
+  )
+})
+
 test_that("generate_puzzle rejects a fusion range beyond the piece count (#145)", {
   expect_error(
     generate_puzzle(
