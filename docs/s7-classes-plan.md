@@ -141,8 +141,11 @@ under 1 ms (638 µs above), measured only at 3 × 4 with a two-rule validator.
 
 - **A. Properties, with `$` and `[[` forwarding.** Typed properties; every `@<-` is validated. It changes `typeof()`,
   `is.list()` and `names()` for every user, its `$` reads cost more than B's (38 and 21 times a list read, Windows),
-  and `expect_type(result, "list")` tests fail. On R < 4.3, `@` needs `importFrom("S7", "@")` (S7's packages
-  vignette), and jigsawR would support R 4.2.
+  and `expect_type(result, "list")` tests fail. Forwarding `$` and `[[` covers reads only:
+  `result$parameters$fusion_style <- x`, as the app does (`inst/shiny-app/app.R:1913-1914`), raises "Can't set S7
+  properties with `$`" unless `$<-` and `[[<-` forward to `prop<-` as well; with them, it works and is validated.
+  `modifyList(result, ...)` fails either way, since the object is not a list (Linux, `review-probe-behaviour.R`). On R
+  < 4.3, `@` needs `importFrom("S7", "@")` (S7's packages vignette), and jigsawR would support R 4.2.
 - **B. `class_list` parent, no properties (the first draft's recommendation).** The object stays the list. No existing
   test should need changing to pass (inferred; the suite has not been run against a classed result). As probed, the
   validator checks the contract at construction and in `validate()`, not after `$<-` (C2 gives methods that would);

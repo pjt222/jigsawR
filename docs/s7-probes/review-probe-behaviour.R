@@ -143,4 +143,19 @@ show("  then validate()", { v2 <- vobj; names(v2)[3] <- "size"; validate(v2); "v
 assign_cost <- bench::mark(unvalidated = { o2 <- obj; o2$extra <- 1; o2 }, validated = { v2 <- vobj; v2$extra <- 1; v2 },
   check = FALSE, memory = FALSE, iterations = 2000)
 print(assign_cost[, c("expression", "median", "n_itr")])
+cat("\n== Q12 option A: assignment through $ with read forwarding only, then with setter forwarding\n")
+PropsResult <- new_class("PropsResult", package = "jigsawR",
+  properties = list(type = class_character, canvas_size = class_numeric, parameters = class_list),
+  validator = function(self) if (length(self@canvas_size) != 2) "@canvas_size must be numeric of length 2")
+method(`$`, PropsResult) <- function(x, name) if (name %in% prop_names(x)) prop(x, name) else NULL
+method(`[[`, PropsResult) <- function(x, i, ...) if (is.character(i) && i %in% prop_names(x)) prop(x, i) else NULL
+props_result <- PropsResult(type = "rectangular", canvas_size = c(400, 300), parameters = list(fusion_style = "none"))
+show("reads only: p$parameters$fusion_style <- 'x'", { p2 <- props_result; p2$parameters$fusion_style <- "x"; "no error" })
+show("reads only: modifyList(p, list(type = 'x'))", { modifyList(props_result, list(type = "x")); "no error" })
+`$<-.jigsawR::PropsResult` <- function(x, name, value) { prop(x, name) <- value; x }
+`[[<-.jigsawR::PropsResult` <- function(x, i, value) { prop(x, i) <- value; x }
+show("with setters: p$parameters$fusion_style <- 'x'", { p2 <- props_result; p2$parameters$fusion_style <- "x"; paste("ok; now", p2@parameters$fusion_style) })
+show("with setters: p$canvas_size <- c(1, 2, 3) (validator)", { p2 <- props_result; p2$canvas_size <- c(1, 2, 3); "no error" })
+show("with setters: p[['type']] <- 1 (type check)", { p2 <- props_result; p2[["type"]] <- 1; "no error" })
+show("with setters: modifyList(p, list(type = 'x'))", { modifyList(props_result, list(type = "x")); "no error" })
 cat("DONE\n")
