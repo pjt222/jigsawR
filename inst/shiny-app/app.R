@@ -2217,7 +2217,8 @@ server <- function(input, output, session) {
   rv <- list(
     puzzle_data = puzzle_data,
     svg_content = svg_content,
-    positioned_result = positioned_result
+    positioned_result = positioned_result,
+    base_settings = base_settings
   )
 
   # Register download handlers (#108)

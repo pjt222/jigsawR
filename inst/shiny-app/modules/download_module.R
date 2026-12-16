@@ -131,7 +131,8 @@ build_filename_prefix <- function(data) {
 # @param input Shiny input object
 # @param output Shiny output object
 # @param session Shiny session object
-# @param rv List of reactive values: puzzle_data, svg_content, positioned_result
+# @param rv List of reactive values: puzzle_data, svg_content, positioned_result,
+#   base_settings
 # @param build_puzzle_params_fn Function to build puzzle parameters from input
 register_download_handlers <- function(input, output, session, rv, build_puzzle_params_fn) {
 
@@ -142,10 +143,30 @@ register_download_handlers <- function(input, output, session, rv, build_puzzle_
     },
     content = function(file) {
       data <- rv$puzzle_data()
-      if (is.null(data)) return()
+      # Puzzle settings come from the last Generate, as in the preview, so the
+      # download matches the preview and its inputs have passed the checks
+      # that Generate runs (Issue #145). Styling inputs are read live, as the
+      # preview reads them.
+      settings <- rv$base_settings()
+      if (is.null(data) || is.null(settings)) return()
 
-      # Build parameters using shared helper (#107)
-      params <- build_puzzle_params_fn(input, data$type)
+      # Styling parameters using shared helper (#107)
+      params <- build_puzzle_params_fn(input, settings$type)
+
+      fusion_groups_str <- settings$fusion_groups
+      has_fusion <- !is.null(fusion_groups_str) && nchar(trimws(fusion_groups_str)) > 0
+      do_circular_border_val <- if (settings$type == "hexagonal") {
+        settings$boundary_params$do_circular_border
+      } else if (settings$type == "concentric") {
+        settings$conc_boundary_params$do_circular_border
+      } else {
+        FALSE
+      }
+      boundary_facing_val <- if (settings$type == "concentric") {
+        settings$conc_boundary_params$boundary_facing
+      } else {
+        "outward"
+      }
 
       # Resolve fill, background, stroke from input widgets
       fill_spec_dl <- resolve_fill_spec(input, data$total_pieces)
@@ -153,10 +174,10 @@ register_download_handlers <- function(input, output, session, rv, build_puzzle_
       stroke_spec_dl <- resolve_stroke_spec(input, data$total_pieces)
 
       result <- generate_puzzle(
-        type = data$type,
-        grid = params$grid,
-        size = params$size,
-        seed = data$seed,
+        type = settings$type,
+        grid = settings$grid,
+        size = settings$size,
+        seed = settings$seed,
         tabsize = input$tabsize,
         jitter = input$jitter,
         offset = 0,  # Always complete for this download
@@ -170,21 +191,21 @@ register_download_handlers <- function(input, output, session, rv, build_puzzle_
         background = background_value,
         opacity = input$opacity / 100,
         save_files = FALSE,
-        do_warp = if (data$type == "hexagonal") params$boundary_params$do_warp else FALSE,
-        do_trunc = if (data$type == "hexagonal") params$boundary_params$do_trunc else FALSE,
-        do_circular_border = params$do_circular_border,
-        center_shape = params$center_shape,
-        boundary_facing = params$boundary_facing,
-        fusion_groups = if (params$has_fusion) params$fusion_groups_str else NULL,
+        do_warp = if (settings$type == "hexagonal") settings$boundary_params$do_warp else FALSE,
+        do_trunc = if (settings$type == "hexagonal") settings$boundary_params$do_trunc else FALSE,
+        do_circular_border = do_circular_border_val,
+        center_shape = settings$center_shape,
+        boundary_facing = boundary_facing_val,
+        fusion_groups = if (has_fusion) fusion_groups_str else NULL,
         fusion_style = if (is.null(input$fusion_style)) "none" else input$fusion_style,
         fusion_opacity = if (is.null(input$fusion_opacity)) 0.3 else input$fusion_opacity / 100,
-        point_distribution = if (data$type == "voronoi") params$point_distribution else "fermat",
-        n_corner = if (data$type == "random") params$n_corner else 4,
+        point_distribution = if (settings$type == "voronoi") settings$point_distribution else "fermat",
+        n_corner = if (settings$type == "random") settings$n_corner else 4,
         min_tab_size = params$min_tab_size,
         max_tab_size = params$max_tab_size,
-        image_path = params$image_path,
-        compactness = params$compactness,
-        seed_type = params$seed_type
+        image_path = settings$image_path,
+        compactness = settings$compactness,
+        seed_type = settings$seed_type
       )
 
       writeLines(result$svg_content, file)
