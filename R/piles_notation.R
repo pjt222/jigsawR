@@ -95,9 +95,9 @@
 #' Limits (Issue #145): a range must start at 1 or above and fit in an
 #' integer. With \code{puzzle_result}, every piece named must belong to the
 #' puzzle, and all groups together may name at most
-#' \code{max(10 * n, 1000)} pieces, repeats included, where \code{n} is the
-#' number of pieces. Without it, a range may span at most 10,000 pieces, and
-#' single IDs are not checked.
+#' \code{max(10 * n, 1000)} pieces, counting a piece once for each group that
+#' names it, where \code{n} is the number of pieces. Without it, a range may
+#' span at most 10,000 pieces, and single IDs are not checked.
 #'
 #' @examples
 #' # Simple pair
@@ -156,7 +156,7 @@ parse_piles <- function(piles, puzzle_result = NULL, validate = TRUE) {
     if (total_ids > max_total_ids) {
       cli::cli_abort(c(
         "PILES string names more than {max_total_ids} pieces in all.",
-        "i" = "With a puzzle of {n_pieces} pieces, the groups may name at most {max_total_ids} pieces together, repeats included."
+        "i" = "With a puzzle of {n_pieces} pieces, the groups may name at most {max_total_ids} pieces together, counting a piece once for each group that names it."
       ))
     }
     groups[group_number] <- list(group_pieces)
