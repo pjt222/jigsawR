@@ -512,6 +512,7 @@ get_tessellation_neighbors <- function(piece_id, puzzle_result, include_boundary
 #' Merge overlapping fusion groups
 #'
 #' Uses Union-Find algorithm to merge fusion groups that share common pieces.
+#' Its time grows about linearly with the number of piece IDs (Issue #145).
 #' For example, (7,8) and (5,8) share piece 8, so they merge into (5,7,8).
 #'
 #' @param fusion_groups List of integer vectors representing fusion groups
@@ -546,54 +547,49 @@ merge_fusion_groups <- function(fusion_groups) {
     return(list(sort(fusion_groups[[1]])))
   }
 
-  # Collect all unique piece IDs
-  all_pieces <- unique(unlist(fusion_groups))
+  # Collect all unique piece IDs; the union-find works on their positions
+  # in this vector, so its cost does not depend on how large the IDs are
+  all_pieces <- unique(unlist(fusion_groups, use.names = FALSE))
+  n_ids <- length(all_pieces)
 
-  # Union-Find data structure
-  # parent[piece_id] = parent piece ID (initially self)
-  parent <- setNames(all_pieces, all_pieces)
-
-  # Find with path compression
-  find_root <- function(x) {
-    if (parent[[as.character(x)]] != x) {
-      parent[[as.character(x)]] <<- find_root(parent[[as.character(x)]])
+  # Union-Find over integer indices (Issue #145): parent[i] is the index of
+  # i's parent, and set_size[i] the size of the set rooted at i. Union by
+  # size keeps every tree O(log n) deep, so finding a root is cheap without
+  # path compression, and parent is only changed in this frame.
+  parent <- seq_len(n_ids)
+  set_size <- rep(1L, n_ids)
+  find_root_index <- function(parent, index) {
+    while (parent[index] != index) {
+      index <- parent[index]
     }
-    return(parent[[as.character(x)]])
+    index
   }
 
-  # Union two pieces into same group
-  union_pieces <- function(a, b) {
-    root_a <- find_root(a)
-    root_b <- find_root(b)
-    if (root_a != root_b) {
-      # Union by smaller root (for deterministic results)
-      if (root_a < root_b) {
-        parent[[as.character(root_b)]] <<- root_a
-      } else {
-        parent[[as.character(root_a)]] <<- root_b
-      }
-    }
-  }
+  # Positions of every group's pieces, from one match() over all groups
+  member_positions <- match(unlist(fusion_groups, use.names = FALSE), all_pieces)
+  group_positions <- split(member_positions, rep(seq_along(fusion_groups), lengths(fusion_groups)))
 
   # Union all pieces within each fusion group
-  for (group in fusion_groups) {
-    if (length(group) >= 2) {
-      first_piece <- group[1]
-      for (piece in group[-1]) {
-        union_pieces(first_piece, piece)
+  for (group_index in group_positions) {
+    root_first <- find_root_index(parent, group_index[1])
+    for (member_index in group_index[-1]) {
+      root_member <- find_root_index(parent, member_index)
+      if (root_member != root_first) {
+        if (set_size[root_member] > set_size[root_first]) {
+          parent[root_first] <- root_member
+          set_size[root_member] <- set_size[root_member] + set_size[root_first]
+          root_first <- root_member
+        } else {
+          parent[root_member] <- root_first
+          set_size[root_first] <- set_size[root_first] + set_size[root_member]
+        }
       }
     }
   }
 
   # Group pieces by their root
-  piece_to_root <- sapply(all_pieces, find_root)
-  roots <- unique(piece_to_root)
-
-  # Build merged groups
-  merged_groups <- lapply(roots, function(root) {
-    pieces <- all_pieces[piece_to_root == root]
-    sort(pieces)
-  })
+  root_of_index <- vapply(seq_len(n_ids), function(index) find_root_index(parent, index), integer(1))
+  merged_groups <- unname(lapply(split(all_pieces, root_of_index), sort))
 
   # Sort groups by their first (smallest) piece ID
   merged_groups <- merged_groups[order(sapply(merged_groups, function(g) g[1]))]
