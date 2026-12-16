@@ -1,9 +1,28 @@
 # S7 classes for puzzle results: plan
 
-> Status: **proposal, awaiting the maintainer's answers to questions 1–5** (2026-12-16). No package code changes yet.
-> S7 was chosen before this plan was reviewed; the review's alternatives are in "Alternatives to weigh before PR 1".
-> The rest of the plan assumes S7 until questions 1–5 are answered. Measurements come from the scripts in
+> Status: **questions answered** (2026-12-16). The maintainer's answers are in "Decisions" below; where a later
+> section differs, the decisions apply. No package code changes yet. Measurements come from the scripts in
 > `docs/s7-probes/`; each names its platform, object and, for times, iteration count.
+
+## Decisions (2026-12-16)
+
+1. **S7 or S3 (question 1):** S7. The reason given: S7 is where R's object system is heading, and ggplot2 4.x builds
+   on it.
+2. **Interface and validation (question 2):** option B, with the validating `$<-` and `[[<-` methods from C2, and a
+   `[<-` method as well. The result stays a list. PR 1 adds the methods.
+3. **Order (question 3):** the canvas order (#127) and the missing `adjacency` and `edge_map` (#129) are fixed first,
+   without a class, in their own PRs. PR 2's code and test changes move to those PRs; its validator rules stay in the
+   class series.
+4. **Version (question 4):** `S7 (>= 1.0.1)` in `Imports`. Saved results are not a supported format across jigsawR
+   versions for now; supporting them is tracked in #146.
+5. **Dispatch (question 5):** decided at step 3, after both ways are tried on a few sites. PR 1 adds the result
+   subclasses.
+6. **Scope (question 6):** the result only. Pieces are decided after the class PRs, with a timing of construction and
+   reads; edges and parameters stay lists.
+7. **Canvas size (question 7):** named, `c(width = , height = )`, in the fix for #127. The four assertions listed in
+   question 7 change, and `NEWS.md` records it.
+8. **`as.list()` (question 8):** returns the plain list, through a method that returns `S7_data(result)`. PR 1 adds
+   it, with the `print()` and `str()` methods.
 
 ## Why
 
