@@ -49,6 +49,41 @@ test_that("parse_piles handles range notation", {
   expect_equal(result, list(1:3, 5:7))
 })
 
+test_that("parse_piles checks a range's length before building it (#145)", {
+  # Without a puzzle, a range may span at most piles_max_range_length ids
+  expect_length(parse_piles("1:10000")[[1]], 10000)
+  expect_equal(parse_piles("5:3"), list(5:3))
+  expect_error(parse_piles("1:10001"), "at most")
+  expect_error(parse_piles("1-1:20000000"), "at most")
+  expect_error(parse_piles("1:3000000000"), "at most")
+
+  # With a puzzle, a range may not go beyond the piece count
+  puzzle <- generate_puzzle(
+    type = "rectangular", grid = c(2, 2), size = c(100, 100),
+    seed = 1, save_files = FALSE
+  )
+  expect_equal(parse_piles("1:4", puzzle_result = puzzle, validate = FALSE), list(1:4))
+  expect_error(parse_piles("1:5", puzzle_result = puzzle), "beyond")
+  expect_error(parse_piles("1-1:100000", puzzle_result = puzzle), "beyond")
+})
+
+test_that("generate_puzzle rejects a fusion range beyond the piece count (#145)", {
+  expect_error(
+    generate_puzzle(
+      type = "rectangular", grid = c(3, 4), size = c(400, 300),
+      seed = 42, fusion_groups = "1-1:100000", save_files = FALSE
+    ),
+    "beyond"
+  )
+  expect_error(
+    generate_puzzle(
+      type = "rectangular", grid = c(3, 4), size = c(400, 300),
+      seed = 42, fusion_groups = "1:100000", save_files = FALSE
+    ),
+    "beyond"
+  )
+})
+
 test_that("parse_piles handles branching with parentheses", {
   # 1-2(-3)-4 means: 2 connects to 1, 3, and 4
   result <- parse_piles("1-2(-3)-4")

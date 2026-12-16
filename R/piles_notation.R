@@ -173,8 +173,7 @@ parse_piles_group <- function(group_str, puzzle_result = NULL) {
 
   # Handle range notation: "1:5"
   if (grepl("^\\d+:\\d+$", group_str)) {
-    parts <- as.integer(strsplit(group_str, ":")[[1]])
-    return(seq(parts[1], parts[2]))
+    return(expand_piles_range(group_str, puzzle_result))
   }
 
   # Handle ring closures: collect @n markers
@@ -231,8 +230,7 @@ parse_piles_structure <- function(str, puzzle_result = NULL) {
       pieces <- c(pieces, branch_pieces)
     } else if (grepl("^\\d+:\\d+$", token)) {
       # Range within structure
-      parts <- as.integer(strsplit(token, ":")[[1]])
-      pieces <- c(pieces, seq(parts[1], parts[2]))
+      pieces <- c(pieces, expand_piles_range(token, puzzle_result))
     } else if (grepl("^[a-zA-Z]", token)) {
       # Keyword token - parse using keyword handler
       keyword_pieces <- parse_piles_keyword(token, puzzle_result)
@@ -244,6 +242,53 @@ parse_piles_structure <- function(str, puzzle_result = NULL) {
   }
 
   return(unique(pieces))
+}
+
+#' Longest PILES range accepted when no puzzle is given (Issue #145)
+#'
+#' With a puzzle, a range is limited by the puzzle's piece count instead.
+#' @noRd
+piles_max_range_length <- 10000L
+
+#' Expand a PILES range after checking its bounds (internal)
+#'
+#' Checks the bounds of a range such as \code{"3:7"} before the vector is
+#' built, so that a short string cannot allocate or walk millions of ids
+#' (Issue #145). With a puzzle, a range may not go beyond the piece count;
+#' without one, it may hold at most \code{piles_max_range_length} ids.
+#'
+#' @param range_str Range token, digits on both sides of a colon
+#' @param puzzle_result Optional puzzle result whose \code{pieces} give the
+#'   piece count
+#' @return Integer vector of piece IDs
+#' @noRd
+expand_piles_range <- function(range_str, puzzle_result = NULL) {
+  bound_values <- suppressWarnings(as.numeric(strsplit(range_str, ":", fixed = TRUE)[[1]]))
+  if (length(bound_values) != 2 || anyNA(bound_values)) {
+    cli::cli_abort("Invalid PILES range {.val {range_str}}.")
+  }
+
+  range_start <- bound_values[1]
+  range_end <- bound_values[2]
+  range_length <- abs(range_end - range_start) + 1
+  highest_id <- max(bound_values)
+  n_pieces <- if (is.null(puzzle_result)) 0L else length(puzzle_result$pieces)
+
+  if (n_pieces > 0) {
+    if (highest_id > n_pieces) {
+      cli::cli_abort(c(
+        "PILES range {.val {range_str}} goes beyond the puzzle's pieces.",
+        "i" = "The puzzle has {n_pieces} pieces, numbered 1 to {n_pieces}."
+      ))
+    }
+  } else if (range_length > piles_max_range_length) {
+    cli::cli_abort(c(
+      "PILES range {.val {range_str}} spans {range_length} pieces.",
+      "i" = "Without a puzzle, a range may span at most {piles_max_range_length} pieces."
+    ))
+  }
+
+  seq.int(as.integer(range_start), as.integer(range_end))
 }
 
 #' Tokenize PILES string (internal)

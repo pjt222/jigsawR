@@ -1,5 +1,13 @@
 # jigsawR (development version)
 
+## Bug Fixes
+
+* `parse_piles()` checks the length of a range before building it. With a
+  puzzle, a range beyond the piece count is an error; without one, a range may
+  span at most 10,000 pieces. Before, a short string such as `"1:100000"` could
+  occupy `generate_puzzle()` for minutes. The Shiny app also limits the
+  "Fuse Pieces" text to 1,000 characters (#145)
+
 # jigsawR 0.4.0
 
 ## New Features
