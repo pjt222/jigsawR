@@ -158,4 +158,8 @@ show("with setters: p$parameters$fusion_style <- 'x'", { p2 <- props_result; p2$
 show("with setters: p$canvas_size <- c(1, 2, 3) (validator)", { p2 <- props_result; p2$canvas_size <- c(1, 2, 3); "no error" })
 show("with setters: p[['type']] <- 1 (type check)", { p2 <- props_result; p2[["type"]] <- 1; "no error" })
 show("with setters: modifyList(p, list(type = 'x'))", { modifyList(props_result, list(type = "x")); "no error" })
+cat("\n== Q13 a str() method that forwards to S7_data()\n")
+method(str, PuzzleResult) <- function(object, ...) str(S7_data(object), ...)
+cat("str(obj, max.level=1) lines with the method:", length(capture.output(str(obj, max.level = 1))),
+    "| plain list:", length(capture.output(str(res, max.level = 1))), "\n")
 cat("DONE\n")

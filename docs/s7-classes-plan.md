@@ -213,7 +213,8 @@ These come from the review. Measurements: Linux, R 4.6.1, S7 1.0.1, bench 1.1.4,
    - Intended changes for users (Linux, synthetic list, `review-probe-behaviour.R` unless stated):
      - `class(result)` becomes `c("jigsawR::RectangularPuzzle", "jigsawR::PuzzleResult", "list", "S7_object")`.
      - S7's default `str()` ignores `max.level`: `str(result, max.level = 1)` printed 943 lines against 11 for the
-       same plain list. The `str()` method restores it (4 lines for a 3-field object, `review-probe-package.R`).
+       same plain list. The `str()` method restores it (11 lines for the 10-field object, as for the plain list;
+       Linux, `review-probe-behaviour.R`).
      - `expect_equal(result, plain_list)` fails; `expect_equal(S7_data(result), plain_list)` passes.
      - `$<-`, `[[<-` and `modifyList()` keep the class and skip validation. The Shiny app does this
        (`pos$parameters$fusion_style <- ...`, `inst/shiny-app/app.R:1913-1914`).
