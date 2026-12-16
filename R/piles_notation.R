@@ -140,17 +140,33 @@ parse_piles <- function(piles, puzzle_result = NULL, validate = TRUE) {
   groups <- groups[lengths(groups) > 0]
 
   # Validate adjacency if requested
-
-if (validate && !is.null(puzzle_result) && length(groups) > 0) {
-    for (i in seq_along(groups)) {
-      result <- validate_fusion_group(groups[[i]], puzzle_result)
-      if (!result$valid) {
-        log_warn("PILES group {i} validation: {result$message}")
-      }
-    }
+  if (validate && !is.null(puzzle_result) && length(groups) > 0) {
+    log_fusion_group_warnings(groups, puzzle_result, group_label = "PILES group")
   }
 
   return(groups)
+}
+
+#' Log a warning for each fusion group that is not connected (internal)
+#'
+#' Validates each distinct group once; repeated identical groups are checked
+#' only at their first position (Issue #145).
+#'
+#' @param groups List of integer vectors of piece IDs
+#' @param puzzle_result Puzzle result for the adjacency lookup
+#' @param group_label Text that starts each warning
+#' @return NULL, invisibly
+#' @noRd
+log_fusion_group_warnings <- function(groups, puzzle_result, group_label) {
+  first_positions <- which(!duplicated(groups))
+  for (group_number in first_positions) {
+    validation <- validate_fusion_group(groups[[group_number]], puzzle_result)
+    if (!validation$valid) {
+      validation_message <- validation$message
+      log_warn("{group_label} {group_number} validation: {validation_message}")
+    }
+  }
+  invisible(NULL)
 }
 
 #' Parse a single PILES group (internal)
@@ -871,12 +887,18 @@ parse_fusion <- function(input, puzzle_result = NULL, auto_merge = TRUE) {
     if (is_legacy) {
       result <- parse_fusion_input(input, puzzle_result, auto_merge)
     } else {
-      result <- parse_piles(input, puzzle_result, validate = !is.null(puzzle_result))
+      # Validated below, after merging, so that the adjacency checks cover
+      # each piece once rather than once per group it appears in (Issue #145)
+      result <- parse_piles(input, puzzle_result, validate = FALSE)
     }
 
     # Apply auto-merge if requested
     if (auto_merge && length(result) > 0) {
       result <- merge_fusion_groups(result)
+    }
+
+    if (!is_legacy && !is.null(puzzle_result) && length(result) > 0) {
+      log_fusion_group_warnings(result, puzzle_result, group_label = "Fusion group")
     }
 
     return(result)

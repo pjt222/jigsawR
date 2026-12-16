@@ -265,6 +265,34 @@ test_that("parse_piles handles inner keyword", {
   expect_equal(inner, list(5L))
 })
 
+test_that("fusion groups are validated once each (#145)", {
+  puzzle <- generate_puzzle(
+    type = "rectangular",
+    grid = c(3, 3),
+    size = c(300, 300),
+    seed = 42,
+    save_files = FALSE
+  )
+
+  # Pieces 1 and 9 are opposite corners, so a group of them is not connected.
+  # parse_fusion() merges the three groups first and validates the result.
+  fusion_messages <- capture.output(
+    fusion_result <- parse_fusion("1-9,9-1,1-9", puzzle_result = puzzle),
+    type = "message"
+  )
+  expect_equal(fusion_result, list(c(1L, 9L)))
+  expect_equal(sum(grepl("Fusion group 1 validation", fusion_messages)), 1)
+  expect_false(any(grepl("PILES group", fusion_messages)))
+
+  # parse_piles() keeps the groups apart and validates identical ones once
+  piles_messages <- capture.output(
+    piles_result <- parse_piles("1-9,1-9", puzzle_result = puzzle),
+    type = "message"
+  )
+  expect_equal(piles_result, list(c(1L, 9L), c(1L, 9L)))
+  expect_equal(sum(grepl("validation", piles_messages)), 1)
+})
+
 test_that("parse_piles gives repeated keywords the same pieces (#145)", {
   result <- generate_puzzle(
     type = "rectangular",
