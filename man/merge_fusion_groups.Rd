@@ -14,6 +14,7 @@ List of merged integer vectors (sorted, deduplicated)
 }
 \description{
 Uses Union-Find algorithm to merge fusion groups that share common pieces.
+Its time grows about linearly with the number of piece IDs (Issue #145).
 For example, (7,8) and (5,8) share piece 8, so they merge into (5,7,8).
 }
 \examples{

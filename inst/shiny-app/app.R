@@ -1577,6 +1577,17 @@ server <- function(input, output, session) {
       }
     }
 
+    # Validate the length of the fusion text before it is parsed (Issue #145)
+    fusion_text <- input$fusion_groups
+    max_fusion_chars <- cfg_const$fusion_groups$max_chars
+    if (is.null(max_fusion_chars)) max_fusion_chars <- 1000
+    if (!is.null(fusion_text) && nchar(fusion_text) > max_fusion_chars) {
+      validation_errors <- c(
+        validation_errors,
+        paste0("Fuse Pieces text must be at most ", max_fusion_chars, " characters")
+      )
+    }
+
     # Validate seed (applies to all types)
     if (!is.numeric(input$seed) || is.na(input$seed) || input$seed < 1 || input$seed > 99999) {
       validation_errors <- c(validation_errors, "Seed must be between 1 and 99999")
@@ -2206,7 +2217,8 @@ server <- function(input, output, session) {
   rv <- list(
     puzzle_data = puzzle_data,
     svg_content = svg_content,
-    positioned_result = positioned_result
+    positioned_result = positioned_result,
+    base_settings = base_settings
   )
 
   # Register download handlers (#108)

@@ -4,12 +4,15 @@
 \alias{parse_piles_keyword}
 \title{Parse PILES special keywords (internal)}
 \usage{
-parse_piles_keyword(keyword, puzzle_result = NULL)
+parse_piles_keyword(keyword, puzzle_result = NULL, keyword_cache = NULL)
 }
 \arguments{
 \item{keyword}{Keyword string}
 
 \item{puzzle_result}{Puzzle result (required for some keywords)}
+
+\item{keyword_cache}{Optional environment that keeps resolved keywords
+for the rest of one \code{parse_piles()} call}
 }
 \value{
 Integer vector of piece IDs, or NULL if not a keyword

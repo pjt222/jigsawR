@@ -4,12 +4,15 @@
 \alias{parse_piles_structure}
 \title{Parse PILES structure with branching (internal)}
 \usage{
-parse_piles_structure(str, puzzle_result = NULL)
+parse_piles_structure(str, puzzle_result = NULL, keyword_cache = NULL)
 }
 \arguments{
 \item{str}{Structure string potentially with parentheses}
 
 \item{puzzle_result}{Optional puzzle result}
+
+\item{keyword_cache}{Optional environment that keeps resolved keywords
+for the rest of one \code{parse_piles()} call}
 }
 \value{
 Integer vector of piece IDs
