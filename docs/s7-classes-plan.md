@@ -229,8 +229,9 @@ runs.
    - A new `R/zzz.R` with the three hooks above. `PuzzleResult` and the six subclasses go in new files; `DESCRIPTION`
      has an explicit `Collate` field, so they need `@include` tags: parents before subclasses, methods after classes.
      `zzz.R` must come after every file that registers a method, so it goes last in `Collate`.
-   - The parent's validator checks the fields every type has; each subclass's validator checks `$type`. `print()` and
-     `str()` methods; `str()` calls `str(S7_data(object), ...)`.
+   - The parent's validator checks the fields every type has; each subclass's validator checks `$type`. `print()`,
+     `str()` and `as.list()` methods; `str()` calls `str(S7_data(object), ...)`, and `as.list()` returns
+     `S7_data(object)`. `$<-`, `[[<-` and `[<-` methods call `validate()` after the write (C2, decision 2).
    - `generate_puzzle()` returns the subclass. Its `@return` (`R/jigsawR_clean.R:67`, "List with ...") is updated, the
      classes get an Rd page, and `NEWS.md` gets an entry.
    - Intended changes for users (Linux, synthetic list, `review-probe-behaviour.R` unless stated):
@@ -239,8 +240,11 @@ runs.
        same plain list. The `str()` method restores it (11 lines for the 10-field object, as for the plain list;
        Linux, `review-probe-behaviour.R`).
      - `expect_equal(result, plain_list)` fails; `expect_equal(S7_data(result), plain_list)` passes.
-     - `$<-`, `[[<-` and `modifyList()` keep the class and skip validation, unless PR 1 adds the methods in C2
-       (question 2). The Shiny app does this (`pos$parameters$fusion_style <- ...`, `inst/shiny-app/app.R:1913-1914`).
+     - A write through `$<-`, `[[<-` or `[<-` is validated: the probe's four bad writes, `modifyList()` among them,
+       were refused, while the app's nested `pos$parameters$fusion_style <- ...` (`inst/shiny-app/app.R:1913-1914`)
+       still worked, at 93 to 110 µs per assignment against about 8 µs (C2). `names<-` still passes.
+     - `as.list(result)` returns the plain list, through a method that returns `S7_data(result)` (the method was not
+       probed).
      - Saved results are larger and carry the validator of the version that saved them ("Saved results" above).
 2. **PR 2: complete contract.** The validators check the per-type fields, and the tessellation subclasses require
    `adjacency` and `edge_map`.
@@ -286,8 +290,9 @@ runs.
   before PR 1, so the class PRs have no exceptions. Voronoi needs deldir, random RCDT, and snic the snic package; a
   run states which types it skipped.
 - `generate_puzzle()` timings before and after for the four puzzles in the per-piece table, one platform, with counts.
-- New tests: construction, each validator rule including `$type`, subclass dispatch, `str()` output, and a
-  `saveRDS()` round trip compared with `expect_equal(S7_data(...))`.
+- New tests: construction, each validator rule including `$type`, subclass dispatch, `str()` output, the validating
+  `$<-`, `[[<-` and `[<-` methods, `as.list()`, and a `saveRDS()` round trip compared with
+  `expect_equal(S7_data(...))`.
 
 ## Questions for the maintainer
 
