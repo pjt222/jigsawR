@@ -220,8 +220,8 @@ runs.
        same plain list. The `str()` method restores it (11 lines for the 10-field object, as for the plain list;
        Linux, `review-probe-behaviour.R`).
      - `expect_equal(result, plain_list)` fails; `expect_equal(S7_data(result), plain_list)` passes.
-     - `$<-`, `[[<-` and `modifyList()` keep the class and skip validation. The Shiny app does this
-       (`pos$parameters$fusion_style <- ...`, `inst/shiny-app/app.R:1913-1914`).
+     - `$<-`, `[[<-` and `modifyList()` keep the class and skip validation, unless PR 1 adds the methods in C2
+       (question 2). The Shiny app does this (`pos$parameters$fusion_style <- ...`, `inst/shiny-app/app.R:1913-1914`).
      - Saved results are larger and carry the validator of the version that saved them ("Saved results" above).
 2. **PR 2: complete contract.** Changes behaviour on purpose.
    - Voronoi and random return `canvas_size` as `c(width, height)` at offset 0, and the tessellation positioner takes
