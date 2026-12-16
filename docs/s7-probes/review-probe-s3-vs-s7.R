@@ -77,6 +77,8 @@ one_line <- function(e) gsub("\n", " ", conditionMessage(e))
 `$<-.jigsawR_puzzle` <- function(x, name, value) validate_puzzle_result_s3(NextMethod())
 `[[<-.jigsawR_puzzle` <- function(x, i, value) validate_puzzle_result_s3(NextMethod())
 cat("S3 s$canvas_size <- 1:3:", tryCatch({ s2 <- s3_obj; s2$canvas_size <- 1:3; "no error" }, error = one_line), "\n")
+cat("S3 s[['canvas_size']] <- 'x':", tryCatch({ s2 <- s3_obj; s2[["canvas_size"]] <- "x"; "no error" }, error = one_line), "\n")
+cat("S3 s$pieces <- NULL:", tryCatch({ s2 <- s3_obj; s2$pieces <- NULL; "no error" }, error = one_line), "\n")
 cat("S3 modifyList(s, list(canvas_size = 1)):", tryCatch({ modifyList(s3_obj, list(canvas_size = 1)); "no error" }, error = one_line), "\n")
 cat("S3 nested s$parameters[[1]] <- 'x':", tryCatch({ s2 <- s3_obj; s2$parameters[[1]] <- "x"; paste("ok; class", class(s2)[1]) }, error = one_line), "\n")
 

@@ -183,10 +183,10 @@ runs.
   all passed silently (`review-probe-behaviour.R`). Methods for `$<-` and `[[<-` that call `validate()` refused those
   four writes, while the app's nested `pos$parameters$... <-` still worked, at 93 to 110 µs per assignment against
   about 8 µs without the methods (2,000 iterations); `[<-` needs a third method, and `names<-` still passes (Linux,
-  synthetic, `review-probe-behaviour.R`). The same `$<-` and `[[<-` methods work under S3 (tried for `$<-`,
-  `modifyList()` and the nested write, `review-probe-s3-vs-s7.R`). Under A, every `@<-` runs the validator and also
-  checks each property's type (`probe-validator-rules.R`). A swapped order passes under all of them, and A costs the
-  list interface.
+  synthetic, `review-probe-behaviour.R`). The same `$<-` and `[[<-` methods work under S3 (tried for the four writes
+  and the nested write, `review-probe-s3-vs-s7.R`). Under A, every `@<-` runs the validator and also checks each
+  property's type (`probe-validator-rules.R`). A swapped order passes under all of them, and A costs the list
+  interface.
 - **C3. Fix the bugs first, without a class.** Both canvas swaps can be fixed in the generators and the positioner,
   as commit 53c10af did for snic's `canvas_size`, and `adjacency` and `edge_map` added to the result. Doing this
   first ships the fixes whatever is decided about S7, and gives PR 1 a baseline in which only the class changes.
