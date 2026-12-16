@@ -16,7 +16,8 @@
   (#145)
 * The Shiny app limits the "Fuse Pieces" text to 1,000 characters, and
   "Download complete" builds the puzzle from the settings of the last Generate,
-  as the preview does, instead of from the current inputs (#145)
+  as the preview does, instead of from the current grid, size, boundary,
+  fusion and type-specific inputs (#145)
 
 # jigsawR 0.4.0
 
