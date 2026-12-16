@@ -1,7 +1,7 @@
 # ===========================================================================
 # Stage 1: Dependencies (cached layer -- only rebuilds when DESCRIPTION changes)
 # ===========================================================================
-FROM rocker/r-ver:4.4.2 AS deps
+FROM rocker/r-ver:4.6.1 AS deps
 
 # Headless rgl (no X11 display in Docker)
 ENV RGL_USE_NULL=TRUE
@@ -25,6 +25,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libjpeg-dev \
     libwebp-dev \
     zlib1g-dev \
+    libuv1-dev \
     git \
     && rm -rf /var/lib/apt/lists/*
 
@@ -44,6 +45,16 @@ RUN Rscript -e " \
     repos='https://cloud.r-project.org'); \
   # GitHub-only packages \
   remotes::install_github('stla/RCDT'); \
+"
+
+# install.packages() only warns when a package fails, so stop the build here
+RUN Rscript -e " \
+  required <- c('Rcpp', 'ggplot2', 'ggfx', 'viridis', 'config', 'cli', 'rlang', \
+    'shiny', 'bslib', 'bsicons', 'shinyjs', 'colourpicker', 'waiter', \
+    'rsvg', 'magick', 'zip', 'scales', 'ambient', 'png', 'base64enc', \
+    'deldir', 'snic', 'ggforce', 'data.table', 'RCDT'); \
+  missing <- required[!vapply(required, requireNamespace, logical(1), quietly = TRUE)]; \
+  if (length(missing)) stop('R packages failed to install: ', paste(missing, collapse = ', ')); \
 "
 
 # ===========================================================================
@@ -71,5 +82,10 @@ USER appuser
 WORKDIR /app
 
 EXPOSE 7860
+
+# Shiny >= 1.16 refuses WebSocket handshakes whose Origin does not match the
+# request's Host or X-Forwarded-Host (and X-Forwarded-Proto, when set). Allow
+# the Space's public origin in case the proxy rewrites them.
+ENV SHINY_WEBSOCKET_ALLOWED_ORIGINS=https://pjt222-jigsawr.hf.space
 
 CMD ["Rscript", "-e", "shiny::runApp('/app', host='0.0.0.0', port=7860, launch.browser=FALSE)"]
