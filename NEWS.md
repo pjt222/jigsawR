@@ -12,7 +12,8 @@
   ids, `n` being the number of pieces (#145)
 * Fusion strings cost less to resolve: `parse_piles()` resolves each keyword
   once per call, `parse_fusion()` validates the groups after merging them, and
-  `merge_fusion_groups()` takes about linear instead of quadratic time (#145)
+  merging overlapping groups takes about linear instead of quadratic time
+  (#145)
 * The Shiny app limits the "Fuse Pieces" text to 1,000 characters, and
   "Download complete" builds the puzzle from the settings of the last Generate,
   as the preview does, instead of from the current inputs (#145)
