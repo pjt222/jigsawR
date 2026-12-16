@@ -177,8 +177,8 @@ under 1 ms (638 µs above), measured only at 3 × 4 with a two-rule validator.
 Scope: (1) **the result only**, first: `PuzzleResult` and six subclasses give the result's contract one written-down
 place; the bugs are fixed first (#127, #129), then PR 2's validator can require `adjacency` for tessellations. (2)
 **The pieces too**: about 7 % of generation time for construction alone, plus reads through 196 lines, unmeasured;
-decide after PR 2, with a timing of both. (3) **Per-type generics**: the step-3 sites move to methods, one per PR;
-under step 3's way (b), the filename prefix keeps its chain.
+decide after the class PRs, with a timing of construction and reads (decision 6). (3) **Per-type generics**: the
+step-3 sites move to methods, one per PR; under step 3's way (b), the filename prefix keeps its chain.
 
 ## Alternatives to weigh before PR 1
 
@@ -274,7 +274,7 @@ runs.
    it must stop on an argument that is already a `PuzzleResult`, and type-specific generics get no method on
    `PuzzleResult`. Exported functions such as `get_piece_neighbors()` keep accepting plain lists, such as results
    saved before PR 1.
-4. **Pieces,** only if a timing of construction and reads after PR 2, and the answer to question 6, support it.
+4. **Pieces,** decided after the class PRs, with a timing of construction and reads (decision 6).
 
 ## What each PR shows
 
