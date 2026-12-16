@@ -182,6 +182,8 @@ step-3 sites move to methods, one per PR; under step 3's way (b), the filename p
 
 ## Alternatives to weigh before PR 1
 
+Weighed on 2026-12-16; the outcome is in "Decisions".
+
 These come from the review. Measurements: Linux, R 4.6.1, S7 1.0.1, bench 1.1.4, synthetic 10-field lists
 (`review-probe-s3-vs-s7.R`; for C2's assignment times, `review-probe-behaviour.R`); ranges span the medians of seven
 runs.
@@ -296,7 +298,7 @@ runs.
 
 ## Questions for the maintainer
 
-Questions 1–5 come from the alternatives above and decide whether PR 1 happens in this form.
+Answered on 2026-12-16; the answers are in "Decisions". Questions 1–5 came from the alternatives above.
 
 1. **S7 or S3 (C1)?** If S7, which S7-only feature is the reason: `validate()` across ancestors, generics that can be
    inspected, a later move to properties, or another reason?
