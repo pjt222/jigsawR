@@ -71,4 +71,12 @@ print(b_dbl[, c("expression", "median", "n_itr")])
 b_thousand <- bench::mark(plain = for (i in 1:1000) res$pieces, s7 = for (i in 1:1000) s7_obj$pieces,
   check = FALSE, memory = FALSE, iterations = 50)
 print(b_thousand[, c("expression", "median")])
+
+cat("\n== C3 S3 with validating $<- and [[<- methods\n")
+one_line <- function(e) gsub("\n", " ", conditionMessage(e))
+`$<-.jigsawR_puzzle` <- function(x, name, value) validate_puzzle_result_s3(NextMethod())
+`[[<-.jigsawR_puzzle` <- function(x, i, value) validate_puzzle_result_s3(NextMethod())
+cat("S3 s$canvas_size <- 1:3:", tryCatch({ s2 <- s3_obj; s2$canvas_size <- 1:3; "no error" }, error = one_line), "\n")
+cat("S3 modifyList(s, list(canvas_size = 1)):", tryCatch({ modifyList(s3_obj, list(canvas_size = 1)); "no error" }, error = one_line), "\n")
+cat("S3 nested s$parameters[[1]] <- 'x':", tryCatch({ s2 <- s3_obj; s2$parameters[[1]] <- "x"; paste("ok; class", class(s2)[1]) }, error = one_line), "\n")
 cat("DONE\n")

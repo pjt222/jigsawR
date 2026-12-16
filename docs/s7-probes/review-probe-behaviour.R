@@ -1,9 +1,9 @@
 # Review probe: behaviour of a class_list-parent S7 result (the classes of probe-class-list.R).
 # Object: a SYNTHETIC list with the result's 10 field names, not a real jigsawR result.
-# Run outside the package with a library that has S7, testthat and waldo (e.g. the project's renv library):
+# Run outside the package with a library that has S7, testthat, waldo and bench (e.g. the project's renv library):
 #   Rscript --vanilla review-probe-behaviour.R [output-dir]
 # Writes obj.rds and list.rds to output-dir (default: tempdir()); review-probe-fresh-read.R reads obj.rds.
-# Numbers quoted in docs/s7-classes-plan.md: Linux, R 4.6.1, S7 1.0.1, testthat 3.3.2.
+# Numbers quoted in docs/s7-classes-plan.md: Linux, R 4.6.1, S7 1.0.1, testthat 3.3.2, bench 1.1.4.
 library(S7)
 output_dir <- commandArgs(trailingOnly = TRUE)[1]
 if (is.na(output_dir)) output_dir <- tempdir()
@@ -124,4 +124,23 @@ cat("--- body of [.S7_object\n"); m <- getS3method("[", "S7_object", optional = 
 cat("\n== Q10 legacy name of the load hook\n")
 show("identical(S7::methods_register, S7::S7_on_load)", identical(S7::methods_register, S7::S7_on_load))
 show("exists S7_on_unload", exists("S7_on_unload", envir = asNamespace("S7")))
+cat("\n== Q11 option B with validating $<-, [[<- and [<- methods (the writes of Q2 and Q3)\n")
+ValidatedPuzzle <- new_class("ValidatedPuzzle", package = "jigsawR", parent = class_list,
+  validator = PuzzleResult@validator)
+`$<-.jigsawR::ValidatedPuzzle` <- function(x, name, value) { x <- NextMethod(); validate(x); x }
+`[[<-.jigsawR::ValidatedPuzzle` <- function(x, i, value) { x <- NextMethod(); validate(x); x }
+vobj <- ValidatedPuzzle(res)
+show("v$canvas_size <- 1:3", { v2 <- vobj; v2$canvas_size <- 1:3; "no error" })
+show("v[['canvas_size']] <- 'x'", { v2 <- vobj; v2[["canvas_size"]] <- "x"; "no error" })
+show("v$pieces <- NULL", { v2 <- vobj; v2$pieces <- NULL; "no error" })
+show("modifyList(v, list(canvas_size = 1))", { modifyList(vobj, list(canvas_size = 1)); "no error" })
+show("nested v$parameters$p1 <- 'x' (app.R pattern)", { v2 <- vobj; v2$parameters$p1 <- "x"; paste("ok; class", class(v2)[1], "; p1 =", v2$parameters$p1) })
+show("v['canvas_size'] <- list(1:3), no [<- method", { v2 <- vobj; v2["canvas_size"] <- list(1:3); paste("no error; length", length(v2$canvas_size)) })
+`[<-.jigsawR::ValidatedPuzzle` <- function(x, i, value) { x <- NextMethod(); validate(x); x }
+show("v['canvas_size'] <- list(1:3), with a [<- method", { v2 <- vobj; v2["canvas_size"] <- list(1:3); "no error" })
+show("names(v)[3] <- 'size'", { v2 <- vobj; names(v2)[3] <- "size"; "no error" })
+show("  then validate()", { v2 <- vobj; names(v2)[3] <- "size"; validate(v2); "valid" })
+assign_cost <- bench::mark(unvalidated = { o2 <- obj; o2$extra <- 1; o2 }, validated = { v2 <- vobj; v2$extra <- 1; v2 },
+  check = FALSE, memory = FALSE, iterations = 2000)
+print(assign_cost[, c("expression", "median", "n_itr")])
 cat("DONE\n")

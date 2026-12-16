@@ -144,9 +144,10 @@ under 1 ms (638 µs above), measured only at 3 × 4 with a two-rule validator.
   and `expect_type(result, "list")` tests fail. On R < 4.3, `@` needs `importFrom("S7", "@")` (S7's packages
   vignette), and jigsawR would support R 4.2.
 - **B. `class_list` parent, no properties (the first draft's recommendation).** The object stays the list. No existing
-  test should need changing to pass (inferred; the suite has not been run against a classed result). The validator
-  checks the contract at construction and in `validate()`, not after `$<-`; subclasses carry the type. No typed
-  properties, no `@`. Avoid properties that duplicate list fields: they can disagree, as `$type` and the subclass can.
+  test should need changing to pass (inferred; the suite has not been run against a classed result). As probed, the
+  validator checks the contract at construction and in `validate()`, not after `$<-` (C2 gives methods that would);
+  subclasses carry the type. No typed properties, no `@`. Avoid properties that duplicate list fields: they can
+  disagree, as `$type` and the subclass can.
 - **C. Properties only, `$` removed.** Breaks user code; it would need a deprecation cycle and a major version.
 
 Scope: (1) **the result only**, first: `PuzzleResult` and six subclasses give the result's contract one written-down
@@ -167,10 +168,14 @@ These come from the review. Measurements: Linux, R 4.6.1, S7 1.0.1, bench 1.1.4,
   iterations). S3 needs no R version bump, no load hooks and no `str()` method, and stores no validator in saved
   files; neither validates after `$<-`. What S7 adds for B: `validate()` across all ancestors, generics that can be
   inspected, and the same class names if the package later moves to option A.
-- **C2. Option A, for validation after creation.** Under B, `$<-`, `[[<-`, `modifyList()` and removing a required
-  field all passed silently (`review-probe-behaviour.R`); under A, every `@<-` runs the validator and the type check
-  (`probe-validator-rules.R`). Only A keeps the contract after creation. A swapped order passes under A too, and A
-  costs the list interface.
+- **C2. Validation after creation.** Under B as probed, `$<-`, `[[<-`, `modifyList()` and removing a required field
+  all passed silently (`review-probe-behaviour.R`). Methods for `$<-` and `[[<-` that call `validate()` refused those
+  four writes, while the app's nested `pos$parameters$... <-` still worked, at 95 to 110 µs per assignment against
+  about 8 µs (two runs of 2,000 iterations); `[<-` needs a third method, and `names<-` still passes (Linux, synthetic,
+  `review-probe-behaviour.R`). The same `$<-` and `[[<-` methods work under S3 (tried for `$<-`, `modifyList()` and
+  the nested write, `review-probe-s3-vs-s7.R`). Under A, every `@<-` runs the validator and also checks each
+  property's type (`probe-validator-rules.R`). A swapped order passes under all of them, and A costs the list
+  interface.
 - **C3. Fix the bugs first, without a class.** Both canvas swaps can be fixed in the generators and the positioner,
   as commit 53c10af did for snic's `canvas_size`, and `adjacency` and `edge_map` added to the result. Doing this
   first ships the fixes whatever is decided about S7, and gives PR 1 a baseline in which only the class changes.
@@ -253,8 +258,9 @@ Questions 1–5 come from the alternatives above and decide whether PR 1 happens
 
 1. **S7 or S3 (C1)?** If S7, which S7-only feature is the reason: `validate()` across ancestors, generics that can
    be inspected, or a later move to properties?
-2. **Interface and validation (C2):** B (the list stays the interface; checked at construction and by `validate()`)
-   or A (properties with `$` forwarding; every `@<-` checked; the list interface changes)?
+2. **Interface and validation (C2):** B (the list stays the interface; checked at construction and by `validate()`,
+   and after `$<-` and `[[<-` only with the methods in C2) or A (properties with `$` forwarding; every `@<-` checked;
+   the list interface changes)?
 3. **Order (C3):** fix the canvas order and the dropped adjacency first, without a class?
 4. **Version (C4):** which minimum S7 version, and are saved results a supported format across jigsawR versions?
 5. **Dispatch (C5):** result subclasses, or a small type object, for step 3?
