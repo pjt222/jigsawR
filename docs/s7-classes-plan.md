@@ -1,7 +1,7 @@
 # S7 classes for puzzle results: plan
 
-> Status: **questions answered** (2026-12-16). The maintainer's answers are in "Decisions" below; where a later
-> section differs, the decisions apply. No package code changes yet. Measurements come from the scripts in
+> Status: **questions answered** (2026-12-16). The maintainer's answers are in "Decisions" below, and the
+> sections after it follow them. No package code changes yet. Measurements come from the scripts in
 > `docs/s7-probes/`; each names its platform, object and, for times, iteration count.
 
 ## Decisions (2026-12-16)
