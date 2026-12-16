@@ -1,5 +1,10 @@
 # jigsawR (development version)
 
+## Bug Fixes
+
+* `generate_puzzle(type = "rectangular")` no longer fails for grids with a
+  single row or a single column (#128)
+
 # jigsawR 0.4.0
 
 ## New Features

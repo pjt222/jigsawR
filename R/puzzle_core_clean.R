@@ -98,7 +98,7 @@ generate_all_edges <- function(xn, yn) {
   # Generate horizontal edges (dividing rows)
   # These run from left to right
   .jigsaw_env$vertical <- 0
-  for (yi in 1:(yn - 1)) {
+  for (yi in seq_len(yn - 1)) {
     .jigsaw_env$yi <- yi
     .jigsaw_env$xi <- 0
     
@@ -129,7 +129,7 @@ generate_all_edges <- function(xn, yn) {
   # Generate vertical edges (dividing columns)
   # These run from top to bottom
   .jigsaw_env$vertical <- 1
-  for (xi in 1:(xn - 1)) {
+  for (xi in seq_len(xn - 1)) {
     .jigsaw_env$xi <- xi
     .jigsaw_env$yi <- 0
     

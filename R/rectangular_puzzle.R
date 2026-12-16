@@ -196,7 +196,7 @@ gen_dh <- function() {
   str <- ""
   .jigsaw_env$vertical <- 0
 
-  for (yi in 1:(.jigsaw_env$yn - 1)) {
+  for (yi in seq_len(.jigsaw_env$yn - 1)) {
     .jigsaw_env$yi <- yi
     .jigsaw_env$xi <- 0
     first()
@@ -217,7 +217,7 @@ gen_dv <- function() {
   str <- ""
   .jigsaw_env$vertical <- 1
 
-  for (xi in 1:(.jigsaw_env$xn - 1)) {
+  for (xi in seq_len(.jigsaw_env$xn - 1)) {
     .jigsaw_env$xi <- xi
     .jigsaw_env$yi <- 0
     first()

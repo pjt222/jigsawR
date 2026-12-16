@@ -28,6 +28,27 @@ test_that("generate_puzzle produces valid output with default parameters", {
   expect_equal(length(result$pieces), 4)
 })
 
+test_that("generate_puzzle handles rectangular grids with one row or column", {
+  grids <- list(c(1, 1), c(1, 3), c(3, 1), c(1, 20), c(20, 1))
+
+  for (grid in grids) {
+    for (offset in c(0, 10)) {
+      result <- generate_puzzle(
+        type = "rectangular",
+        grid = grid,
+        size = c(100, 300),
+        seed = 1,
+        offset = offset,
+        save_files = FALSE
+      )
+
+      label <- sprintf("grid c(%d, %d), offset %d", grid[1], grid[2], offset)
+      expect_equal(length(result$pieces), prod(grid), label = label)
+      expect_match(result$svg_content, "</svg>$", label = label)
+    }
+  }
+})
+
 test_that("generate_puzzle is reproducible with same seed", {
   puzzle1 <- generate_puzzle(
     type = "rectangular",
