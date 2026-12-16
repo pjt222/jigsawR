@@ -182,11 +182,13 @@ These come from the review. Measurements: Linux, R 4.6.1, S7 1.0.1, bench 1.1.4,
 - **C3. Fix the bugs first, without a class.** Both canvas swaps can be fixed in the generators and the positioner,
   as commit 53c10af did for snic's `canvas_size`, and `adjacency` and `edge_map` added to the result. Doing this
   first ships the fixes whatever is decided about S7, and gives PR 1 a baseline in which only the class changes.
-- **C4. S7 1.0's age.** 1.0.0 was published on 2026-11-19 and 1.0.1 on 2026-12-04. 1.0.0 made breaking changes to
-  `method<-()` (hence `S7_on_build()`) and to subclass constructors, and renamed the stored class attribute (S7
-  NEWS). An object saved under 1.0.1 and read under 0.2.2 keeps `$` but fails `validate()`; the reverse works
-  (`review-probe-version-roundtrip.R`). If S7 is adopted: pin it (a minimum in `DESCRIPTION`, the exact version in
-  `renv.lock`), and treat saved results as a format that may change.
+- **C4. S7 1.0's age.** 1.0.0 was published on 2026-11-19 and 1.0.1 on 2026-12-04. 1.0.0's breaking changes include
+  `method<-()`, which now leaves placeholders that `S7_on_build()` removes, and the default constructor of subclasses
+  whose parent has a custom constructor (the probed classes have none). 1.0.0 also renamed the stored class attribute
+  to `_S7_class`; its NEWS says objects saved by older versions remain supported. An object saved under 1.0.1 and read
+  under 0.2.2 keeps `$` but fails `validate()`; the reverse works (`review-probe-version-roundtrip.R`). If S7 is
+  adopted: pin it (a minimum in `DESCRIPTION`, the exact version in `renv.lock`), and treat saved results as a format
+  that may change.
 - **C5. What to dispatch on.** Most step-3 sites hold an intermediate list or only the type string. A small per-type
   object built from the string could reach more `if`/`else` sites than result subclasses, leaving the result as it is
   (inferred from the step-3 table, not tried).
