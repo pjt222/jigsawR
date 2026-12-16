@@ -254,8 +254,10 @@ piles_max_range_length <- 10000L
 #'
 #' Checks the bounds of a range such as \code{"3:7"} before the vector is
 #' built, so that a short string cannot allocate or walk millions of ids
-#' (Issue #145). With a puzzle, a range may not go beyond the piece count;
-#' without one, it may hold at most \code{piles_max_range_length} ids.
+#' (Issue #145). Piece ids start at 1 and must fit in an integer. With a
+#' puzzle, a range may not go beyond the piece count; without one, it may hold
+#' at most \code{piles_max_range_length} ids. A puzzle result without
+#' \code{pieces} counts as no puzzle.
 #'
 #' @param range_str Range token, digits on both sides of a colon
 #' @param puzzle_result Optional puzzle result whose \code{pieces} give the
@@ -263,28 +265,48 @@ piles_max_range_length <- 10000L
 #' @return Integer vector of piece IDs
 #' @noRd
 expand_piles_range <- function(range_str, puzzle_result = NULL) {
+  # Shorten very long ranges for messages
+  range_display <- if (nchar(range_str) > 40) paste0(substr(range_str, 1, 37), "...") else range_str
+
   bound_values <- suppressWarnings(as.numeric(strsplit(range_str, ":", fixed = TRUE)[[1]]))
   if (length(bound_values) != 2 || anyNA(bound_values)) {
-    cli::cli_abort("Invalid PILES range {.val {range_str}}.")
+    cli::cli_abort("Invalid PILES range {.val {range_display}}.")
+  }
+
+  lowest_id <- min(bound_values)
+  highest_id <- max(bound_values)
+  if (lowest_id < 1) {
+    cli::cli_abort(c(
+      "PILES range {.val {range_display}} starts below piece 1.",
+      "i" = "Pieces are numbered from 1."
+    ))
+  }
+  max_integer_id <- .Machine$integer.max
+  if (!is.finite(highest_id) || highest_id > max_integer_id) {
+    cli::cli_abort(c(
+      "PILES range {.val {range_display}} names a piece above the largest possible id.",
+      "i" = "Piece ids are integers up to {max_integer_id}."
+    ))
   }
 
   range_start <- bound_values[1]
   range_end <- bound_values[2]
   range_length <- abs(range_end - range_start) + 1
-  highest_id <- max(bound_values)
   n_pieces <- if (is.null(puzzle_result)) 0L else length(puzzle_result$pieces)
 
   if (n_pieces > 0) {
     if (highest_id > n_pieces) {
       cli::cli_abort(c(
-        "PILES range {.val {range_str}} goes beyond the puzzle's pieces.",
+        "PILES range {.val {range_display}} goes beyond the puzzle's pieces.",
         "i" = "The puzzle has {n_pieces} pieces, numbered 1 to {n_pieces}."
       ))
     }
   } else if (range_length > piles_max_range_length) {
+    range_length_text <- format(range_length, big.mark = ",", scientific = FALSE)
+    max_length_text <- format(piles_max_range_length, big.mark = ",")
     cli::cli_abort(c(
-      "PILES range {.val {range_str}} spans {range_length} pieces.",
-      "i" = "Without a puzzle, a range may span at most {piles_max_range_length} pieces."
+      "PILES range {.val {range_display}} spans {range_length_text} pieces.",
+      "i" = "Without a puzzle, a range may span at most {max_length_text} pieces."
     ))
   }
 

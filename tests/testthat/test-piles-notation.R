@@ -55,7 +55,10 @@ test_that("parse_piles checks a range's length before building it (#145)", {
   expect_equal(parse_piles("5:3"), list(5:3))
   expect_error(parse_piles("1:10001"), "at most")
   expect_error(parse_piles("1-1:20000000"), "at most")
-  expect_error(parse_piles("1:3000000000"), "at most")
+  expect_error(parse_piles("1:3000000000"), "largest possible id")
+  expect_error(parse_piles("3000000000:3000000001"), "largest possible id")
+  expect_error(parse_piles("0:5"), "below piece 1")
+  expect_error(parse_piles("1:20000"), "20,000 pieces")
 
   # With a puzzle, a range may not go beyond the piece count
   puzzle <- generate_puzzle(
@@ -64,6 +67,7 @@ test_that("parse_piles checks a range's length before building it (#145)", {
   )
   expect_equal(parse_piles("1:4", puzzle_result = puzzle, validate = FALSE), list(1:4))
   expect_error(parse_piles("1:5", puzzle_result = puzzle), "beyond")
+  expect_error(parse_piles("0:4", puzzle_result = puzzle), "below piece 1")
   expect_error(parse_piles("1-1:100000", puzzle_result = puzzle), "beyond")
 })
 
