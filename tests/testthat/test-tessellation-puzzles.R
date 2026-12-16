@@ -721,3 +721,40 @@ test_that("tessellation puzzles support labels", {
 
   expect_match(result$svg_content, "<text")
 })
+
+test_that("find_edge_for_segment keeps row order, row index and directions", {
+  adjacency <- data.frame(
+    cell_a = c(2L, 1L, 1L, 1L, 3L),
+    cell_b = c(3L, 2L, -1L, 2L, 1L),
+    v1_x = c(0, 0, 10, 0, 5),
+    v1_y = c(0, 0, 0, 0, 5),
+    v2_x = c(1, 10, 10, 10, 6),
+    v2_y = c(1, 0, 10, 0, 6)
+  )
+  edge_map <- list(
+    "E1-2" = list(forward = "F12", reverse = "R12"),
+    "E1-boundary-3" = list(forward = "FB3", reverse = "RB3")
+  )
+
+  # Row 2 is the first matching row; row 4 matches the same segment again
+  expect_equal(
+    find_edge_for_segment(edge_map, 1L, c(0, 0), c(10, 0), adjacency),
+    list(path = "F12", neighbor_id = 2L)
+  )
+  # The same segment traversed the other way gets the reverse path
+  expect_equal(
+    find_edge_for_segment(edge_map, 1L, c(10, 0), c(0, 0), adjacency),
+    list(path = "R12", neighbor_id = 2L)
+  )
+  # A boundary edge's key carries its row index in the adjacency table
+  expect_equal(
+    find_edge_for_segment(edge_map, 1L, c(10, 0), c(10, 10), adjacency),
+    list(path = "FB3", neighbor_id = -1L)
+  )
+  # A matching row without an edge in the map gives NULL
+  expect_null(find_edge_for_segment(edge_map, 1L, c(5, 5), c(6, 6), adjacency))
+  # A segment the cell does not have, and a cell with no rows, give NULL
+  expect_null(find_edge_for_segment(edge_map, 1L, c(0, 0), c(0, 10), adjacency))
+  expect_null(find_edge_for_segment(edge_map, 9L, c(0, 0), c(10, 0), adjacency))
+  expect_null(find_edge_for_segment(edge_map, 1L, c(0, 0), c(10, 0), adjacency[0, ]))
+})
