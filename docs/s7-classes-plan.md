@@ -121,7 +121,8 @@ still the list, with a class and a validator that requires five fields and a num
 `vignette("packages", package = "S7")`); `methods_register()` is the old name of `S7_on_load()`. Without
 `S7_on_build()`, `method(print, PuzzleResult) <- ...` leaves a non-function `print` of class `S7_generic_sentinel` in
 the namespace, and `do.call(print, list(1))` evaluated there fails; with it, the object is gone (Linux,
-`review-probe-package.R`). jigsawR has no `zzz.R` and no `print(` call in `R/` today.
+`review-probe-package.R`). jigsawR has no `zzz.R` and, in `R/`, no `do.call(print, ...)` or other use of `print` as a
+value today.
 
 **One S7 object per piece** (Windows, `probe-piece-cost.R`, real results): built pieces converted to a properties
 class (8 properties, mostly `class_any`, plus an `extra` list; no validator), so construction only, no reads.
