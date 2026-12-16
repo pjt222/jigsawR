@@ -274,8 +274,8 @@ Questions 1–5 come from the alternatives above and decide whether PR 1 happens
 1. **S7 or S3 (C1)?** If S7, which S7-only feature is the reason: `validate()` across ancestors, generics that can be
    inspected, a later move to properties, or another reason?
 2. **Interface and validation (C2):** B (the list stays the interface; checked at construction and by `validate()`,
-   and after `$<-` and `[[<-` only with the methods in C2) or A (properties with `$` forwarding; every `@<-` checked;
-   the list interface changes)?
+   and after `$<-` and `[[<-` only with the methods in C2) or A (properties with `$` and `$<-` forwarding; every `@<-`
+   checked; the list interface changes)?
 3. **Order (C3):** fix the canvas order and the dropped adjacency first, without a class?
 4. **Version (C4):** which minimum S7 version, and are saved results a supported format across jigsawR versions?
 5. **Dispatch (C5):** result subclasses, or a small type object, for step 3?
