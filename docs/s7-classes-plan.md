@@ -207,6 +207,7 @@ These come from the review. Measurements: Linux, R 4.6.1, S7 1.0.1, bench 1.1.4,
      `@import S7`. `R/` defines no `validate`, `convert`, `method` or `prop` and uses no `:=`, so nothing is masked.
    - A new `R/zzz.R` with the three hooks above. `PuzzleResult` and the six subclasses go in new files; `DESCRIPTION`
      has an explicit `Collate` field, so they need `@include` tags: parents before subclasses, methods after classes.
+     `zzz.R` must come after every file that registers a method, so it goes last in `Collate`.
    - The parent's validator checks the fields every type has; each subclass's validator checks `$type`. `print()` and
      `str()` methods; `str()` calls `str(S7_data(object), ...)`.
    - `generate_puzzle()` returns the subclass. Its `@return` (`R/jigsawR_clean.R:67`, "List with ...") is updated, the
