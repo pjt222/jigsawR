@@ -88,7 +88,7 @@ still the list, with a class and a validator that requires five fields and a num
   (question 7) it could check that both values are labelled, not that the labels are right. The order is fixed in the
   generators (PR 2).
 - `$<-`, `[[<-`, `modifyList()` and `result$pieces <- NULL` keep the class and do not validate; `validate()` called
-  afterwards refuses the result (Linux, `review-probe-behaviour.R`, each step run on its own).
+  afterwards refuses the result in all four cases (Linux, `review-probe-behaviour.R`, each step run on its own).
 - At construction the parent's validator sees a `PuzzleResult`, not the subclass; only a later `validate()` shows it
   the subclass. So a rule that `$type` matches the subclass belongs in each subclass's validator (Linux,
   `probe-validator-rules.R`).
