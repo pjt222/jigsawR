@@ -28,8 +28,9 @@ and `:979`, `R/piece_positioning.R:49`, `R/renderer_edge_splitting.R:564` and `:
 
 S7 would give a class per result, with a validator that runs at construction and in `validate()`, and per-type
 subclasses, so behaviour can move from `if`/`else` chains into methods. A missing method raises an error only when no
-ancestor class has a method for that generic. ggplot2 4.x imports S7, so most installations have it already; results
-do not reach ggplot2 (`StatPuzzle` turns `result$pieces` into a data frame). S7's release dates are in C4.
+ancestor class has a method for that generic. ggplot2 4.x imports S7 (with no minimum version), so S7 is installed
+wherever jigsawR runs with ggplot2 4.x; results do not reach ggplot2 (`StatPuzzle` turns `result$pieces` into a data
+frame). S7's release dates are in C4.
 
 ## Inventory (HEAD 66ee9cf)
 
