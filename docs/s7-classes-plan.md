@@ -1,44 +1,49 @@
 # S7 classes for puzzle results: plan
 
-> Status: **proposal**, 2026-12-15. No package code changes yet. The decision to adopt S7 is made. This document covers:
-> - what would become a class;
-> - what S7 1.0.1 does with jigsawR's objects (measured);
-> - the options for keeping today's list interface;
-> - a migration order of one pull request per step.
->
-> The questions that decide the scope are at the end.
+> Status: **proposal, awaiting the maintainer's answers to questions 1–5** (2026-12-16). No package code changes yet.
+> S7 was chosen before this plan was reviewed; the review's alternatives are in "Alternatives to weigh before PR 1".
+> The rest of the plan assumes S7 until questions 1–5 are answered. Measurements come from the scripts in
+> `docs/s7-probes/`; each names its platform, object and, for times, iteration count.
 
 ## Why
 
 `generate_puzzle()` returns a plain list. Its fields depend on the puzzle type, the offset and fusion, and nothing
-checks them:
+checks them. Found by reading the code at 66ee9cf:
 
 - Some fields are present only conditionally (`svg_complete` or `svg_individual`).
-- `canvas_size` is `c(width, height)` for most types but `c(height, width)` for voronoi and random.
+- At offset 0, `canvas_size` is `c(width, height)` for most types but `c(height, width)` for voronoi and random,
+  which return `canvas_size = size` (`R/voronoi_puzzle.R:124`, `R/random_puzzle.R:130`). Snic converts it
+  (`R/snic_puzzle.R:225`).
+- At offset > 0, the tessellation positioner (voronoi, random, snic) takes the canvas centre as `size / 2`, with
+  `size` in `c(height, width)` order (`R/piece_positioning.R:357`). For a non-square puzzle, pieces move away from a
+  point whose x and y are swapped. `canvas_size` there comes from the piece bounds and is in the right order.
 - Voronoi, random and snic build `adjacency` and `edge_map` but drop them from the result. The exported adjacency
-  functions then find no neighbours.
+  functions then find no neighbours: the tessellation lookup returns an empty data frame (`R/adjacency_api.R:447-456`).
 
-Code that acts on a result works out the type with `if`/`else` chains: about 25 of them, counted by reading the code. The rectangular branch is
-usually the fallback, so a type a site forgets is silently treated as rectangular.
+Code that acts on a result works out the type with `if`/`else` chains: about 25 of them, counted by reading the code.
+Of the chains that end in a catch-all branch, 7 treat any other type as rectangular (`R/unified_piece_generation.R:145`
+and `:979`, `R/piece_positioning.R:49`, `R/renderer_edge_splitting.R:564` and `:594`, `R/jigsawR_clean.R:218`,
+`R/stat_puzzle.R:323`), 3 call `stop()` (`R/jigsawR_clean.R:150`, `R/adjacency_api.R:58`, `R/stat_puzzle.R:162`) and
+1 returns `NA` (`R/adjacency_api.R:864`). A new type that one of the 7 sites misses is silently treated as rectangular.
 
-S7 gives:
-
-- a class per result, with a validator that runs at construction;
-- per-type subclasses, so behaviour can move from `if`/`else` chains into methods that fail loudly when one is missing.
-
-ggplot2 4.x is built on S7, and S7 is at 1.0.1, its first stable major version.
+S7 would give a class per result, with a validator that runs at construction and in `validate()`, and per-type
+subclasses, so behaviour can move from `if`/`else` chains into methods. A missing method raises an error only when no
+ancestor class has a method for that generic. ggplot2 4.x imports S7, so most installations have it already; results
+do not reach ggplot2 (`StatPuzzle` turns `result$pieces` into a data frame). S7's release dates are in C4.
 
 ## Inventory (HEAD 66ee9cf)
 
 | Structure | Built in | Shape today |
 |---|---|---|
 | Puzzle result | `generate_puzzle()` (`R/jigsawR_clean.R:335-404`) | List of 10 fields: `svg_content`, `pieces`, `canvas_size`, `canvas_offset`, `type`, `parameters`, `files`, `fusion_data`, `svg_complete` or `svg_individual`, `puzzle_structure` |
-| Piece | each type's generator, then the positioner | List; common fields `id`, `path`, `parsed_segments`, `center`, `type`, `fusion_group`, `fused_edges`, `fused_neighbor_ids`, plus per-type fields (`grid_pos`, `ring_pos`, `edge_segments`, `voronoi_pos`, `random_pos`, `snic_pos`) |
-| Parameters | `generate_puzzle()` | Named list of about 30 entries, some `NULL` unless the type matches |
-| Generator parameters | each generator (`puzzle_structure`) | Named list; the piece-count field has a different name per type |
-| Fusion data | `compute_fused_edges()` | List holding an environment (`fused_edges_set`) |
+| Piece | each type's generator, then the positioner | List; common fields `id`, `path`, `center`, `type`, `fusion_group`, `fused_edges`, `fused_neighbor_ids`, plus per-type fields (`grid_pos`, `ring_pos`, `edge_segments`, `voronoi_pos`, `random_pos`, `snic_pos`). `parsed_segments` is on every piece at offset 0; at offset > 0 the rectangular, hexagonal and concentric positioners drop it (`R/piece_positioning.R:107-116, 508-521`) |
+| Parameters | `generate_puzzle()` | Named list of 30 entries, some `NULL` unless the type matches |
+| Generator parameters | each generator (`puzzle_structure`) | Named list. The piece count is `num_pieces` (hexagonal, concentric), `n_cells` (voronoi), `n_pieces` (random) or `actual_n_cells` (snic); rectangular has none |
+| Fusion data | `compute_fused_edges()` | List holding an environment (`fused_edges_set`, `R/adjacency_api.R:979`) |
 
-How much code reads results with `$` (matches of `$field` on any object, so upper bounds):
+How much code reads results with `$`: lines that contain `$field` on any object, so upper bounds, in top-level
+`R/*.R` (not `R/scripts_archive`), `tests/testthat`, the `.qmd` files plus `quarto/_setup.R`, `inst/shiny-app` and
+`README.md`. Matches instead of lines give more, e.g. 133 for `svg_content` and 247 for `pieces` in tests.
 
 | Field | `R/` | `tests/` | `quarto/` | Shiny app | README |
 |---|---|---|---|---|---|
@@ -48,104 +53,214 @@ How much code reads results with `$` (matches of `$field` on any object, so uppe
 | `parameters` | 57 | 75 | 0 | 4 | 0 |
 | `fusion_data` | 9 | 17 | 0 | 2 | 0 |
 
-Tests also assert the result's type and names, e.g. `expect_type(result, "list")` (`tests/testthat/test-core-integration.R:21`)
-and `"svg_content" %in% names(result)` (`:22`). Package code reads piece fields with `piece$...` or `p$...` about
-196 times.
+Tests also assert the result's type and names (`tests/testthat/test-core-integration.R:21-22`). In `R/`, 196 lines
+read `piece$...` or `p$...`; a few of those `p` are not pieces (`p$w`, `p$l`), and other piece variable names are
+not counted.
 
 ## What S7 1.0.1 does here (measured)
 
-Windows, R 4.6.1, S7 1.0.1, ggplot2 4.0.5; medians from `bench::mark()`. The result is a rectangular puzzle with a
-3 × 4 grid, seed 42.
+Two sets of probes, from different platforms and objects; compare numbers only within a set. **Windows** (the first
+draft): R 4.6.1, S7 1.0.1 (a binary built under R 4.6.2), ggplot2 4.0.5, `devtools::load_all()` at 66ee9cf, a real
+result (rectangular, grid `c(3, 4)`, size `c(300, 400)`, seed 42), `bench::mark()` medians. **Linux** (the review,
+re-run here): R 4.6.1, S7 1.0.1, testthat 3.3.2; synthetic lists with the result's 10 field names, and a throwaway
+three-file package.
 
-**A class with properties only** (the result's fields as S7 properties):
+**Option A: properties only** (Windows, `probe-properties.R`; 5 of the 10 fields: `type`, `svg_content`, `pieces`,
+`canvas_size`, `parameters`).
 
 - `result$svg_content` raises "Can't get S7 properties with `$`. Did you mean `obj@svg_content`?".
   `result[["pieces"]]` raises "S7 objects are not subsettable.". `is.list()` is `FALSE` and `names()` is `NULL`.
-- With `method(`$`, PuzzleResult)` and `method(`[[`, PuzzleResult)` that forward to the properties, `$` and `[[`
-  reads work again. `typeof()` is no longer `"list"`, so `expect_type(result, "list")` fails.
-- Construction costs 550 µs, against 6.3 µs for the list. A `$` read through the forwarding method costs 42 µs,
-  against 1.1 µs.
+- With ``method(`$`, PuzzleResult)`` and ``method(`[[`, PuzzleResult)`` forwarding to the properties, `$` and `[[`
+  work again. `typeof()` is `"object"`, so `expect_type(result, "list")` fails (Linux, `review-probe-behaviour.R`).
+- `@<-` runs the validator and the property's type check: `@canvas_size <- c(1, 2, 3)` and `@type <- 1` are refused.
+  A swapped `c(300, 400)` is accepted (Linux, `probe-validator-rules.R`).
+- Construction costs 550 µs against 6.3 µs for building the same 5-field list (500 iterations). A `$` read through
+  the forwarding method costs 42 µs against 1.1 µs for the list, 38 times as much; `@` costs 6.9 µs (5,000 iterations).
 
-**A class whose parent is `class_list`, with no properties** (the object is still the list, with a class and a
-validator):
+**Option B: a class whose parent is `class_list`, with no properties** (Windows, `probe-class-list.R`): the object is
+still the list, with a class and a validator that requires five fields and a numeric `canvas_size` of length 2.
 
-- `typeof()` is `"list"`. `is.list()`, `names()`, `$`, `[[`, `lapply()` and `expect_type(result, "list")` behave
-  as before.
-- The validator runs at construction. A wrong `canvas_size` and a missing field are both refused with S7's
-  validation error. `validate()` refuses them after `$<-` too, but `$<-` alone does not validate.
-- A generic with methods for the parent and for a subclass (`RectangularPuzzle`) dispatches to the subclass.
-- Construction costs 638 µs, against 2.9 µs for the list. A `$` read costs 14.8 µs, against 0.7 µs.
+- `typeof()` is `"list"`. `is.list()`, `names()`, `$`, `[[`, `lapply()` and `expect_type(result, "list")` behave as
+  before. A generic with methods for the parent and for `RectangularPuzzle` dispatches to the subclass.
+- The validator runs at construction: a `canvas_size` of length 1 and a missing `pieces` are refused. It cannot detect
+  a swapped order: `c(h, w)` and `c(w, h)` are both numeric of length 2, and equal for a square puzzle. With names
+  (question 7) it could check that both values are labelled, not that the labels are right. The order is fixed in the
+  generators (PR 2).
+- `$<-`, `[[<-`, `modifyList()` and `result$pieces <- NULL` keep the class and do not validate; `validate()` called
+  afterwards refuses the result (Linux, `review-probe-behaviour.R`, each step run on its own).
+- At construction the parent's validator sees a `PuzzleResult`, not the subclass; only a later `validate()` shows it
+  the subclass. So a rule that `$type` matches the subclass belongs in each subclass's validator (Linux,
+  `probe-validator-rules.R`).
+- Construction costs 638 µs against 2.9 µs for `res[names(res)]`, a subset copy rather than a new list (500
+  iterations). A `$` read costs 14.8 µs against 0.7 µs, 21 times as much (5,000 iterations); it goes through
+  `$.S7_object`, which checks `typeof()` and then calls `NextMethod()`. On Linux, 1,000 `$` reads took 6.5 to
+  6.6 ms against 1.5 to 2.5 ms for the plain list (`review-probe-s3-vs-s7.R`, 50 iterations, two runs): small for
+  one result, larger for pieces.
+- `as.list(result)` returns the classed object unchanged, and `unclass()` keeps the attributes `_S7_class` and
+  `_S7_version`. `S7_data(result)` returns the plain list (Linux, `review-probe-behaviour.R`).
 
-**Both kinds:**
+**Saved results (both options).**
 
-- After `saveRDS()` and `readRDS()`, `identical(object, copy)` is `FALSE`, while the data is identical. Tests that
-  compare whole objects need `identical()` on the data, not on the object.
-- `S7_on_build()` and `methods_register()` exist in S7 1.0.1. S7's documentation asks a package that registers methods to call `S7::methods_register()` in `.onLoad()`.
+- A saved result carries its class definition, including the validator of the version that saved it: the attribute
+  `_S7_class`, an environment serialized by value. After `saveRDS()` and `readRDS()`, `identical(object, copy)` is
+  `FALSE` (Windows, both probes); on Linux `_S7_class` is the only attribute that differs. Serialized (Linux), the
+  10-field synthetic list grows from 72,121 to 92,033 bytes (`review-probe-behaviour.R`), and a 3-field object in
+  the throwaway package from 182 to 9,075 bytes.
+- A session that does not define the classes loads S7 on `readRDS()`, and `validate()` uses the stored validator
+  (Linux, `review-probe-fresh-read.R`); the same holds for a class defined in a package (`review-probe-package.R`).
+  After an upgrade of that package that adds a validator rule, `validate()` on the old file still passes while a new
+  object fails the rule; `print()` reaches the new method. So results saved after PR 1 are not checked against PR 2's
+  rules. Across S7 versions, see C4.
+- Compare results on their data with `expect_equal(S7_data(result), expected)`, not `identical()`: a plain list
+  holding an environment, as `fusion_data` does, is not `identical()` to its own RDS copy, while `expect_equal()`
+  passes (Linux, `probe-validator-rules.R`).
 
-**Cost against generation:**
+**Package hooks.** S7 1.0 asks a package to call `S7::S7_on_load()` in `.onLoad()`, `S7::S7_on_unload()` in
+`.onUnload()`, and `S7::S7_on_build()` at the top level of `zzz.R`, after all method registrations (S7 1.0.0 NEWS;
+`vignette("packages", package = "S7")`); `methods_register()` is the old name of `S7_on_load()`. Without
+`S7_on_build()`, `method(print, PuzzleResult) <- ...` leaves a non-function `print` of class `S7_generic_sentinel` in
+the namespace, and `do.call(print, list(1))` evaluated there fails; with it, the object is gone (Linux,
+`review-probe-package.R`). jigsawR has no `zzz.R` and no `print(` call in `R/` today.
 
-| Puzzle | Pieces | `generate_puzzle()` | One S7 object per piece |
+**One S7 object per piece** (Windows, `probe-piece-cost.R`, real results): built pieces converted to a properties
+class (8 properties, mostly `class_any`, plus an `extra` list; no validator), so construction only, no reads.
+`generate_puzzle()` ran 5 iterations, the conversion 20; `bench::mark()` warned that some expressions had a garbage
+collection in every iteration.
+
+| Puzzle | Pieces | `generate_puzzle()` | Converting the pieces |
 |---|---|---|---|
 | rectangular 3 × 4 | 12 | 93.5 ms | 6.8 ms (7.2 %) |
 | rectangular 10 × 10 | 100 | 927.5 ms | 67.5 ms (7.3 %) |
 | hexagonal, 6 rings | 91 | 2936.7 ms | 41.9 ms (1.4 %) |
 | voronoi, 100 cells | 100 | 16827.3 ms | 71.6 ms (0.4 %) |
 
-One result object costs under 1 ms, so it is negligible at every size. One object per piece adds up to about 7 %.
+Construction alone adds about 7 % to rectangular puzzles and less to the slower types. The one result object costs
+under 1 ms (638 µs above), measured only at 3 × 4 with a two-rule validator.
 
 ## Design options
 
-**Interface of the result**
-
-- **A. Properties, with `$` and `[[` forwarding.** Gives the cleanest S7 object and typed properties. It changes
-  `typeof()`, `is.list()` and `names()` for every user, and `$` reads become 40 times slower. The tests above would
-  need changing.
-- **B. `class_list` parent, no properties (recommended).** The object stays the list everyone reads today: every
-  existing `$`, `[[`, `names()` and `lapply()` keeps working, and no test needs changing to pass. The validator
-  enforces the contract (required fields, `canvas_size` as `c(width, height)`, per-type fields). Subclasses carry the
-  type for method dispatch. What it does not give: typed properties and `@` access. Avoid adding properties that
-  duplicate list fields, because then the property and the list element can disagree.
+- **A. Properties, with `$` and `[[` forwarding.** Typed properties; every `@<-` is validated. It changes `typeof()`,
+  `is.list()` and `names()` for every user, its `$` reads cost more than B's (38 and 21 times a list read, Windows),
+  and `expect_type(result, "list")` tests fail. On R < 4.3, `@` needs `importFrom("S7", "@")` (S7's packages
+  vignette), and jigsawR would support R 4.2.
+- **B. `class_list` parent, no properties (the first draft's recommendation).** The object stays the list. No existing
+  test should need changing to pass (inferred; the suite has not been run against a classed result). The validator
+  checks the contract at construction and in `validate()`, not after `$<-`; subclasses carry the type. No typed
+  properties, no `@`. Avoid properties that duplicate list fields: they can disagree, as `$type` and the subclass can.
 - **C. Properties only, `$` removed.** Breaks user code; it would need a deprecation cycle and a major version.
 
-**Scope**
+Scope: (1) **the result only**, first: `PuzzleResult` and six subclasses give the result's contract one written-down
+place; the bugs are fixed in PR 2, then the validator can require `adjacency` for tessellations. (2) **The pieces
+too**: about 7 % of generation time for construction alone, plus reads through 196 lines, unmeasured; decide after
+PR 2, with a timing of both. (3) **Per-type generics**: the five sites in step 3 move to methods, one per PR.
 
-1. **The result only (recommended first step).** One parent class, `PuzzleResult`, with six subclasses, one per
-   type. This fixes the result's contract in one place, where the missing-adjacency and canvas-order bugs live.
-2. **The result and the pieces.** Pieces become classes too, at up to 7 % of generation time. It would give the piece
-   fields a contract, but it touches the about 196 `piece$` reads in `R/`. Better decided after step 1, with timings.
-3. **The result and per-type generics.** Neighbour lookup, edge naming and positioning move from `if`/`else` sites to
-   methods on the subclasses, one generic per PR. A missing method then raises an error instead of falling through to
-   rectangular.
+## Alternatives to weigh before PR 1
 
-## Migration order (one PR each, behaviour unchanged unless stated)
+These come from the review. Measurements: Linux, R 4.6.1, S7 1.0.1, bench 1.1.4, a synthetic 10-field list
+(`review-probe-s3-vs-s7.R`); ranges are the medians of two runs.
 
-1. **Class and constructor.**
-   - S7 moves to `Imports`, and `.onLoad()` calls `S7::methods_register()`.
-   - `PuzzleResult` and the six subclasses are added, with a validator for the fields every type has.
-   - `generate_puzzle()` returns the subclass, and there is a `print()` method.
-2. **Complete contract.**
-   - The validator checks the per-type fields.
-   - Tessellation results carry `adjacency` and `edge_map`, so the exported adjacency functions work on them.
-   - `canvas_size` is `c(width, height)` for every type.
-   - This PR changes behaviour on purpose: it fixes those two bugs. Its tests show the fixes.
-3. **Generics, one per PR,** in this order: neighbour lookup, complementary edge key, fill order in `StatPuzzle`,
-   filename prefix. Each one deletes its `if`/`else` site.
-4. **Pieces,** only if step 2's timings and the maintainer's answer to question 2 support it.
+- **C1. A plain S3 constructor and validator.** An S3 class built by `new_*()` and `validate_*()` functions did what
+  the probes show for option B: it refused the bad `canvas_size`, dispatched to the subclass with `UseMethod()`,
+  raised an error for a missing method (no default method defined) and kept `typeof()` `"list"`. It was also
+  `identical()` after an RDS round trip. Construction: 50 to 51 µs, against 221 to 236 µs for S7 and 1.0 µs for a
+  subset copy (2,000 iterations). A `$` read: 1.1 to 1.2 µs, against 4.8 µs for S7 and 0.28 µs for the list (20,000
+  iterations). S3 needs no R version bump, no load hooks and no `str()` method, and stores no validator in saved
+  files; neither validates after `$<-`. What S7 adds for B: `validate()` across all ancestors, generics that can be
+  inspected, and the same class names if the package later moves to option A.
+- **C2. Option A, for validation after creation.** Under B, `$<-`, `[[<-`, `modifyList()` and removing a required
+  field all passed silently (`review-probe-behaviour.R`); under A, every `@<-` runs the validator and the type check
+  (`probe-validator-rules.R`). Only A keeps the contract after creation. A swapped order passes under A too, and A
+  costs the list interface.
+- **C3. Fix the bugs first, without a class.** Both canvas swaps can be fixed in the generators and the positioner,
+  as commit 53c10af did for snic's `canvas_size`, and `adjacency` and `edge_map` added to the result. Doing this
+  first ships the fixes whatever is decided about S7, and gives PR 1 a baseline in which only the class changes.
+- **C4. S7 1.0's age.** 1.0.0 was published on 2026-11-19 and 1.0.1 on 2026-12-04. 1.0.0 made breaking changes to
+  `method<-()` (hence `S7_on_build()`) and to subclass constructors, and renamed the stored class attribute (S7
+  NEWS). An object saved under 1.0.1 and read under 0.2.2 keeps `$` but fails `validate()`; the reverse works
+  (`review-probe-version-roundtrip.R`). If S7 is adopted: pin it (a minimum in `DESCRIPTION`, the exact version in
+  `renv.lock`), and treat saved results as a format that may change.
+- **C5. What to dispatch on.** Most step-3 sites hold an intermediate list or only the type string. A small per-type
+  object built from the string could reach more `if`/`else` sites than result subclasses, leaving the result as it is
+  (inferred from the step-3 table, not tried).
+
+## Migration order (one PR each)
+
+1. **PR 1: class and constructor.** Output is unchanged apart from the intended changes listed at the end of this step.
+   - `DESCRIPTION`: add `S7 (>= 1.0.0)` to `Imports` (S7 is not in `DESCRIPTION` today), and raise `Depends` from
+     `R (>= 4.1.0)` to `R (>= 4.2.0)`, which S7 1.0.1 requires. `NAMESPACE`: `import(S7)`, through roxygen's
+     `@import S7`. `R/` defines no `validate`, `convert`, `method` or `prop` and uses no `:=`, so nothing is masked.
+   - A new `R/zzz.R` with the three hooks above. `PuzzleResult` and the six subclasses go in new files; `DESCRIPTION`
+     has an explicit `Collate` field, so they need `@include` tags: parents before subclasses, methods after classes.
+   - The parent's validator checks the fields every type has; each subclass's validator checks `$type`. `print()` and
+     `str()` methods; `str()` calls `str(S7_data(object), ...)`.
+   - `generate_puzzle()` returns the subclass. Its `@return` (`R/jigsawR_clean.R:67`, "List with ...") is updated, the
+     classes get an Rd page, and `NEWS.md` gets an entry.
+   - Intended changes for users (Linux, synthetic list, `review-probe-behaviour.R` unless stated):
+     - `class(result)` becomes `c("jigsawR::RectangularPuzzle", "jigsawR::PuzzleResult", "list", "S7_object")`.
+     - S7's default `str()` ignores `max.level`: `str(result, max.level = 1)` printed 943 lines against 11 for the
+       same plain list. The `str()` method restores it (4 lines for a 3-field object, `review-probe-package.R`).
+     - `expect_equal(result, plain_list)` fails; `expect_equal(S7_data(result), plain_list)` passes.
+     - `$<-`, `[[<-` and `modifyList()` keep the class and skip validation. The Shiny app does this
+       (`pos$parameters$fusion_style <- ...`, `inst/shiny-app/app.R:1913-1914`).
+     - Saved results are larger and carry the validator of the version that saved them ("Saved results" above).
+2. **PR 2: complete contract.** Changes behaviour on purpose.
+   - Voronoi and random return `canvas_size` as `c(width, height)` at offset 0, and the tessellation positioner takes
+     the canvas centre in `c(x, y)` order at offset > 0.
+   - Tessellation results carry `adjacency` and `edge_map`, so the exported adjacency functions work on them. The
+     validators check the per-type fields, and the tessellation subclasses require these two.
+   - Tests that assert the old order change, e.g. `tests/testthat/test-tessellation-puzzles.R:642-643` (`c(300, 200)`).
+3. **Generics, one per PR.** An S7 generic called with a plain list fails with "Can't find method for
+   `describe_s7(<list>)`" (Linux, `review-probe-s3-vs-s7.R`). Most of the sites hold no `PuzzleResult`:
+
+   | Site | What the site holds |
+   |---|---|
+   | Neighbour lookup, `get_piece_neighbors()` (`R/adjacency_api.R:42-61`) | results from users; inside `generate_puzzle()`, the plain list `temp_puzzle_result` (`R/jigsawR_clean.R:270-282`), which has no `svg_content` and would fail the validator |
+   | Complementary edge key, `get_complementary_edge_key()` (`R/adjacency_api.R:802-865`) | the same lists, through `compute_fused_edges()` |
+   | Positioning, `apply_piece_positioning()` (`R/piece_positioning.R:43-51`) | the generator's intermediate list |
+   | Filename prefix (`R/jigsawR_clean.R:202-220`) | the type string only; no result exists yet |
+   | Fill order in `StatPuzzle` (`R/stat_puzzle.R:316-326`) | a real result (`:166`) |
+
+   Five more plain lists stand in for a result (`R/voronoi_puzzle.R:112`, `R/random_puzzle.R:118`,
+   `R/snic_puzzle.R:211`, `R/unified_piece_generation.R:210` and `:565`). They lack required fields, so they cannot
+   become a `PuzzleResult` (construction refuses a missing field, `probe-class-list.R`). Two ways: (a) dispatch on a
+   small type object built from the type string (C5), which every site has, the filename prefix included; or (b)
+   exported functions keep their signatures and call an internal generic whose `class_list` method handles plain
+   lists by switching on `$type`: the chain moves into that method, and the filename prefix stays out of reach. A
+   `class_list` method also catches any subclass without a method of its own (Linux, `probe-validator-rules.R`), so
+   it must stop on an argument that is already a `PuzzleResult`, and type-specific generics get no method on
+   `PuzzleResult`. Exported functions such as `get_piece_neighbors()` keep accepting plain lists, such as results
+   saved before PR 1.
+4. **Pieces,** only if a timing of construction and reads after PR 2, and the answer to question 6, support it.
 
 ## What each PR shows
 
-- The full test suite passes, with the same counts, on Windows and Linux R 4.6.1. `R CMD check --as-cran` is clean.
-- `svg_content` is byte-identical before and after for a fixed set of seeds, across all six types and with
-  `offset = 0` and `offset > 0`. PR 2 is the stated exception for voronoi and random with a non-square size.
-- `generate_puzzle()` timings before and after, for the four puzzles in the table above.
-- New tests for the class: construction, each validator rule, subclass dispatch, and a `saveRDS()` round trip compared
-  on the data.
+- Existing tests pass unchanged on Windows and Linux R 4.6.1 (PR 2 excepted); counts grow only by new tests.
+- `R CMD check --as-cran` adds no NOTE to main's in the same environment (Windows R 4.6.1, `--no-manual --no-tests`:
+  2 NOTEs, CRAN incoming feasibility, including `Remotes` and RCDT, which is not on CRAN, and pandoc not installed).
+- For all six types at offset 0 and offset > 0, fixed seeds, one platform: `svg_content` is byte-identical to main at
+  the merge base, and `S7_data(result)` passes `expect_equal()` against main's list. PR 2's exceptions: the whole
+  result of non-square voronoi and random at offset 0 (`canvas_size`, `svg_content`) and of non-square voronoi,
+  random and snic at offset > 0 (`pieces`, `canvas_size`, `canvas_offset`, `svg_content`); and every tessellation
+  result gains `adjacency` and `edge_map`. Voronoi needs deldir, random RCDT, and snic the snic package; a run states
+  which types it skipped.
+- `generate_puzzle()` timings before and after for the four puzzles in the per-piece table, one platform, with counts.
+- New tests: construction, each validator rule including `$type`, subclass dispatch, `str()` output, and a
+  `saveRDS()` round trip compared with `expect_equal(S7_data(...))`.
 
 ## Questions for the maintainer
 
-1. **Interface:** B (`class_list` parent, the list stays the interface) or A (properties with `$` forwarding)?
-2. **Scope:** result only, then decide on pieces and generics after step 2? Or include per-type generics from the start?
-3. **Canvas size:** keep `canvas_size` as an unnamed `c(width, height)`, or name it `c(width = , height = )`? Naming
-   it is backward compatible for `[1]`/`[2]` reads.
-4. **Plain-list escape hatch:** should `as.list()` on a result return the plain list, so code that relies on exact
-   `identical()` comparisons can drop the class?
+Questions 1–5 come from the alternatives above and decide whether PR 1 happens in this form.
+
+1. **S7 or S3 (C1)?** If S7, which S7-only feature is the reason: `validate()` across ancestors, generics that can
+   be inspected, or a later move to properties?
+2. **Interface and validation (C2):** B (the list stays the interface; checked at construction and by `validate()`)
+   or A (properties with `$` forwarding; every `@<-` checked; the list interface changes)?
+3. **Order (C3):** fix the canvas order and the dropped adjacency first, without a class?
+4. **Version (C4):** which minimum S7 version, and are saved results a supported format across jigsawR versions?
+5. **Dispatch (C5):** result subclasses, or a small type object, for step 3?
+6. **Scope:** result only, then decide on pieces and generics after PR 2? Or per-type generics from the start?
+7. **Canvas size:** keep `canvas_size` unnamed, or name it `c(width = , height = )`? `[1]` keeps the name, so
+   `expect_equal(result$canvas_size[1], 300)` fails under testthat 3e, even with `tolerance = 10`: four assertions in
+   `test-tessellation-puzzles.R:642-643` and `test-utilities.R:279-280`. `[[1]]` drops the name; `==`, arithmetic,
+   `paste()` and `sprintf()` are unaffected (Linux, `review-probe-behaviour.R`).
+8. **`as.list()`:** `S7_data()` already returns the plain list. Should `as.list()` on a result do the same?
