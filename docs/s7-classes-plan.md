@@ -105,7 +105,7 @@ still the list, with a class and a validator that requires five fields and a num
 - The validator runs at construction: a `canvas_size` of length 1 and a missing `pieces` are refused. It cannot detect
   a swapped order: `c(h, w)` and `c(w, h)` are both numeric of length 2, and equal for a square puzzle. With names
   (question 7) it could check that both values are labelled, not that the labels are right. The order is fixed in the
-  generators (PR 2).
+  generators (#127, before the class PRs).
 - `$<-`, `[[<-`, `modifyList()` and `result$pieces <- NULL` keep the class and do not validate; `validate()` called
   afterwards refuses the result in all four cases (Linux, `review-probe-behaviour.R`, each step run on its own).
 - At construction the parent's validator sees a `PuzzleResult`, not the subclass; only a later `validate()` shows it
@@ -175,10 +175,10 @@ under 1 ms (638 µs above), measured only at 3 × 4 with a two-rule validator.
 - **C. Properties only, `$` removed.** Breaks user code; it would need a deprecation cycle and a major version.
 
 Scope: (1) **the result only**, first: `PuzzleResult` and six subclasses give the result's contract one written-down
-place; the bugs are fixed in PR 2, then the validator can require `adjacency` for tessellations. (2) **The pieces
-too**: about 7 % of generation time for construction alone, plus reads through 196 lines, unmeasured; decide after PR
-2, with a timing of both. (3) **Per-type generics**: the step-3 sites move to methods, one per PR; under step 3's way
-(b), the filename prefix keeps its chain.
+place; the bugs are fixed first (#127, #129), then PR 2's validator can require `adjacency` for tessellations. (2)
+**The pieces too**: about 7 % of generation time for construction alone, plus reads through 196 lines, unmeasured;
+decide after PR 2, with a timing of both. (3) **Per-type generics**: the step-3 sites move to methods, one per PR;
+under step 3's way (b), the filename prefix keeps its chain.
 
 ## Alternatives to weigh before PR 1
 
@@ -242,12 +242,17 @@ runs.
      - `$<-`, `[[<-` and `modifyList()` keep the class and skip validation, unless PR 1 adds the methods in C2
        (question 2). The Shiny app does this (`pos$parameters$fusion_style <- ...`, `inst/shiny-app/app.R:1913-1914`).
      - Saved results are larger and carry the validator of the version that saved them ("Saved results" above).
-2. **PR 2: complete contract.** Changes behaviour on purpose.
-   - Voronoi and random return `canvas_size` as `c(width, height)` at offset 0, and the tessellation positioner takes
-     the canvas centre in `c(x, y)` order at offset > 0.
-   - Tessellation results carry `adjacency` and `edge_map`, so the exported adjacency functions work on them. The
-     validators check the per-type fields, and the tessellation subclasses require these two.
-   - Tests that assert the old order change, e.g. `tests/testthat/test-tessellation-puzzles.R:642-643` (`c(300, 200)`).
+2. **PR 2: complete contract.** The validators check the per-type fields, and the tessellation subclasses require
+   `adjacency` and `edge_map`.
+   - The behaviour changes come before PR 1, in the fixes for #127 and #129: every type returns `canvas_size` as
+     `c(width = , height = )` (decision 7), and voronoi and random return it in that order at offset 0; the
+     tessellation positioner takes the canvas centre in `c(x, y)` order at offset > 0; tessellation results carry
+     `adjacency` and `edge_map`, so the exported adjacency functions work on them; and tests that assert the old order
+     or an unnamed value change: `tests/testthat/test-tessellation-puzzles.R:642-643` (`c(300, 200)`) and
+     `tests/testthat/test-utilities.R:279-280`. Those fixes change output on purpose: every result's `canvas_size`
+     gains the names `width` and `height`; for non-square voronoi and random at offset 0, its values and `svg_content`
+     differ; for non-square voronoi, random and snic at offset > 0, `pieces`, `canvas_size`, `canvas_offset` and
+     `svg_content` differ; and every tessellation result gains `adjacency` and `edge_map`.
 3. **Generics, one per PR.** An S7 generic called with a plain list fails with "Can't find method for
    `describe_s7(<list>)`" (Linux, `review-probe-s3-vs-s7.R`). Most of the sites hold no `PuzzleResult`:
 
@@ -273,15 +278,13 @@ runs.
 
 ## What each PR shows
 
-- Existing tests pass unchanged on Windows and Linux R 4.6.1 (PR 2 excepted); counts grow only by new tests.
+- Existing tests pass unchanged on Windows and Linux R 4.6.1; counts grow only by new tests.
 - `R CMD check --as-cran` adds no NOTE to main's in the same environment (Windows R 4.6.1, `--no-manual --no-tests`:
   2 NOTEs, CRAN incoming feasibility, including `Remotes` and RCDT, which is not on CRAN, and pandoc not installed).
 - For all six types at offset 0 and offset > 0, fixed seeds, one platform: `svg_content` is byte-identical to main at
-  the merge base, and `S7_data(result)` passes `expect_equal()` against main's list. PR 2's exceptions: for non-square
-  voronoi and random at offset 0, `canvas_size` and `svg_content` differ; for non-square voronoi, random and snic at
-  offset > 0, `pieces`, `canvas_size`, `canvas_offset` and `svg_content` differ; and every tessellation result gains
-  `adjacency` and `edge_map`. Voronoi needs deldir, random RCDT, and snic the snic package; a run states which types
-  it skipped.
+  the merge base, and `S7_data(result)` passes `expect_equal()` against main's list; the fixes for #127 and #129 land
+  before PR 1, so the class PRs have no exceptions. Voronoi needs deldir, random RCDT, and snic the snic package; a
+  run states which types it skipped.
 - `generate_puzzle()` timings before and after for the four puzzles in the per-piece table, one platform, with counts.
 - New tests: construction, each validator rule including `$type`, subclass dispatch, `str()` output, and a
   `saveRDS()` round trip compared with `expect_equal(S7_data(...))`.
