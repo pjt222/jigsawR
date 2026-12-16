@@ -223,7 +223,7 @@ runs.
 ## Migration order (one PR each)
 
 1. **PR 1: class and constructor.** Output is unchanged apart from the intended changes listed at the end of this step.
-   - `DESCRIPTION`: add `S7 (>= 1.0.0)` to `Imports` (S7 is not in `DESCRIPTION` today), and raise `Depends` from
+   - `DESCRIPTION`: add `S7 (>= 1.0.1)` to `Imports` (S7 is not in `DESCRIPTION` today), and raise `Depends` from
      `R (>= 4.1.0)` to `R (>= 4.2.0)`, which S7 1.0.1 requires. `NAMESPACE`: `import(S7)`, through roxygen's
      `@import S7`. `R/` defines no `validate`, `convert`, `method` or `prop` and uses no `:=`, so nothing is masked.
    - A new `R/zzz.R` with the three hooks above. `PuzzleResult` and the six subclasses go in new files; `DESCRIPTION`
