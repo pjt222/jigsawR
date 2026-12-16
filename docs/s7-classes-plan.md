@@ -157,8 +157,9 @@ under 1 ms (638 µs above), measured only at 3 × 4 with a two-rule validator.
 
 Scope: (1) **the result only**, first: `PuzzleResult` and six subclasses give the result's contract one written-down
 place; the bugs are fixed in PR 2, then the validator can require `adjacency` for tessellations. (2) **The pieces
-too**: about 7 % of generation time for construction alone, plus reads through 196 lines, unmeasured; decide after
-PR 2, with a timing of both. (3) **Per-type generics**: the five sites in step 3 move to methods, one per PR.
+too**: about 7 % of generation time for construction alone, plus reads through 196 lines, unmeasured; decide after PR
+2, with a timing of both. (3) **Per-type generics**: the step-3 sites move to methods, one per PR; under step 3's way
+(b), the filename prefix keeps its chain.
 
 ## Alternatives to weigh before PR 1
 
