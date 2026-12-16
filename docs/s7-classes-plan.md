@@ -94,9 +94,9 @@ still the list, with a class and a validator that requires five fields and a num
   `probe-validator-rules.R`).
 - Construction costs 638 µs against 2.9 µs for `res[names(res)]`, a subset copy rather than a new list (500
   iterations). A `$` read costs 14.8 µs against 0.7 µs, 21 times as much (5,000 iterations); it goes through
-  `$.S7_object`, which checks `typeof()` and then calls `NextMethod()`. On Linux, 1,000 `$` reads took 6.5 to
-  6.6 ms against 1.5 to 2.5 ms for the plain list (`review-probe-s3-vs-s7.R`, 50 iterations, two runs): small for
-  one result, larger for pieces.
+  `$.S7_object`, which checks `typeof()` and then calls `NextMethod()`. On Linux, 1,000 `$` reads took 6.3 to 8.1 ms
+  against 1.4 to 2.5 ms for the plain list (`review-probe-s3-vs-s7.R`, 50 iterations, seven runs): small for one
+  result, larger for pieces.
 - `as.list(result)` returns the classed object unchanged, and `unclass()` keeps the attributes `_S7_class` and
   `_S7_version`. `S7_data(result)` returns the plain list (Linux, `review-probe-behaviour.R`).
 
@@ -162,15 +162,15 @@ PR 2, with a timing of both. (3) **Per-type generics**: the five sites in step 3
 ## Alternatives to weigh before PR 1
 
 These come from the review. Measurements: Linux, R 4.6.1, S7 1.0.1, bench 1.1.4, a synthetic 10-field list
-(`review-probe-s3-vs-s7.R`); ranges are the medians of two runs.
+(`review-probe-s3-vs-s7.R`); ranges span the medians of seven runs.
 
 - **C1. A plain S3 constructor and validator.** An S3 class built by `new_*()` and `validate_*()` functions did what
   the probes show for option B: it refused the bad `canvas_size`, dispatched to the subclass with `UseMethod()`,
   raised an error for a missing method (no default method defined) and kept `typeof()` `"list"`. It was also
   `identical()` after an RDS round trip (on a list without an environment; with `fusion_data`, neither is).
-  Construction: 50 to 51 µs, against 221 to 236 µs for S7 and 1.0 µs for a subset copy (2,000 iterations). A `$` read:
-  1.1 to 1.2 µs, against 4.8 µs for S7 and 0.28 µs for the list (20,000 iterations). Both change `class()` and make
-  `expect_equal(result, plain_list)` fail; under S3, `unclass()` gives the plain list back
+  Construction: 50 to 82 µs, against 215 to 293 µs for S7 and about 1.0 µs for a subset copy (2,000 iterations). A `$`
+  read: 1.1 to 1.2 µs, against 4.8 to 5.5 µs for S7 and 0.27 to 0.29 µs for the list (20,000 iterations). Both change
+  `class()` and make `expect_equal(result, plain_list)` fail; under S3, `unclass()` gives the plain list back
   (`review-probe-s3-vs-s7.R`). S3 needs no load hooks and no `str()` method, and stores no validator in saved files;
   neither validates after `$<-` without the methods in C2. S3 itself needs no R version bump, but S7 is already an
   indirect dependency through ggplot2 4.x, which imports it with no minimum version; S7 1.0.0 and later need R 4.2
