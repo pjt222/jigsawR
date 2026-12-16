@@ -265,6 +265,22 @@ test_that("parse_piles handles inner keyword", {
   expect_equal(inner, list(5L))
 })
 
+test_that("parse_piles gives repeated keywords the same pieces (#145)", {
+  result <- generate_puzzle(
+    type = "rectangular",
+    grid = c(3, 3),
+    size = c(300, 300),
+    seed = 42,
+    save_files = FALSE
+  )
+
+  boundary <- parse_piles("boundary", result, validate = FALSE)[[1]]
+  # Resolved once per call, reused within a group and across groups
+  expect_equal(parse_piles("edge-edge-Edge", result, validate = FALSE), list(boundary))
+  expect_equal(parse_piles("inner,inner,INNER", result, validate = FALSE), list(5L, 5L, 5L))
+  expect_equal(parse_piles("R1-(R1)-5", result, validate = FALSE), list(c(1L, 2L, 3L, 5L)))
+})
+
 test_that("parse_piles handles all keyword", {
   result <- generate_puzzle(
     type = "rectangular",

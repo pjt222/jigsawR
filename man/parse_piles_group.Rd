@@ -4,12 +4,15 @@
 \alias{parse_piles_group}
 \title{Parse a single PILES group (internal)}
 \usage{
-parse_piles_group(group_str, puzzle_result = NULL)
+parse_piles_group(group_str, puzzle_result = NULL, keyword_cache = NULL)
 }
 \arguments{
 \item{group_str}{Single group string (no commas)}
 
 \item{puzzle_result}{Optional puzzle result for special keywords}
+
+\item{keyword_cache}{Optional environment that keeps resolved keywords
+for the rest of one \code{parse_piles()} call}
 }
 \value{
 Integer vector of piece IDs

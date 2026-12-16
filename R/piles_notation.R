@@ -128,9 +128,11 @@ parse_piles <- function(piles, puzzle_result = NULL, validate = TRUE) {
     return(list())
   }
 
-  # Parse each group
+  # Parse each group. Keywords such as "inner" walk every piece, so each is
+  # resolved once per call and reused (Issue #145)
+  keyword_cache <- new.env(parent = emptyenv())
   groups <- lapply(group_strings, function(gs) {
-    parse_piles_group(gs, puzzle_result)
+    parse_piles_group(gs, puzzle_result, keyword_cache)
   })
 
   # Flatten any nested lists and remove empty
@@ -155,11 +157,13 @@ if (validate && !is.null(puzzle_result) && length(groups) > 0) {
 #'
 #' @param group_str Single group string (no commas)
 #' @param puzzle_result Optional puzzle result for special keywords
+#' @param keyword_cache Optional environment that keeps resolved keywords
+#'   for the rest of one \code{parse_piles()} call
 #' @return Integer vector of piece IDs
 #' @keywords internal
-parse_piles_group <- function(group_str, puzzle_result = NULL) {
+parse_piles_group <- function(group_str, puzzle_result = NULL, keyword_cache = NULL) {
   # Handle special keywords first
-  keyword_result <- parse_piles_keyword(group_str, puzzle_result)
+  keyword_result <- parse_piles_keyword(group_str, puzzle_result, keyword_cache)
   if (!is.null(keyword_result)) {
     return(keyword_result)
   }
@@ -196,7 +200,7 @@ parse_piles_group <- function(group_str, puzzle_result = NULL) {
   group_str <- gsub("\\[[^]]+\\]", "", group_str)
 
   # Parse the main structure with branching
-  pieces <- parse_piles_structure(group_str, puzzle_result)
+  pieces <- parse_piles_structure(group_str, puzzle_result, keyword_cache)
 
   # Apply ring closures (connect last piece to closure points)
   # For simplicity, ring closures just ensure those pieces are included
@@ -209,38 +213,45 @@ parse_piles_group <- function(group_str, puzzle_result = NULL) {
 #'
 #' @param str Structure string potentially with parentheses
 #' @param puzzle_result Optional puzzle result
+#' @param keyword_cache Optional environment that keeps resolved keywords
+#'   for the rest of one \code{parse_piles()} call
 #' @return Integer vector of piece IDs
 #' @keywords internal
-parse_piles_structure <- function(str, puzzle_result = NULL) {
-  pieces <- integer()
-
+parse_piles_structure <- function(str, puzzle_result = NULL, keyword_cache = NULL) {
   # Tokenize: split into numbers, hyphens, and parenthetical groups
   # Use a state machine approach for nested parentheses
 
   tokens <- tokenize_piles(str)
 
-  for (token in tokens) {
+  # Collect each token's pieces, then join once, instead of growing a vector
+  token_pieces <- vector("list", length(tokens))
+
+  for (token_number in seq_along(tokens)) {
+    token <- tokens[[token_number]]
     if (grepl("^\\d+$", token)) {
       # Simple number
-      pieces <- c(pieces, as.integer(token))
+      token_pieces[[token_number]] <- as.integer(token)
     } else if (grepl("^\\(", token)) {
       # Parenthetical group - recursive parse
       inner <- substr(token, 2, nchar(token) - 1)
-      branch_pieces <- parse_piles_structure(inner, puzzle_result)
-      pieces <- c(pieces, branch_pieces)
+      token_pieces[[token_number]] <- parse_piles_structure(inner, puzzle_result, keyword_cache)
     } else if (grepl("^\\d+:\\d+$", token)) {
       # Range within structure
-      pieces <- c(pieces, expand_piles_range(token, puzzle_result))
+      token_pieces[[token_number]] <- expand_piles_range(token, puzzle_result)
     } else if (grepl("^[a-zA-Z]", token)) {
       # Keyword token - parse using keyword handler
-      keyword_pieces <- parse_piles_keyword(token, puzzle_result)
+      keyword_pieces <- parse_piles_keyword(token, puzzle_result, keyword_cache)
       if (!is.null(keyword_pieces) && length(keyword_pieces) > 0) {
-        pieces <- c(pieces, keyword_pieces)
+        token_pieces[[token_number]] <- keyword_pieces
       }
     }
     # Ignore hyphens (just separators)
   }
 
+  pieces <- unlist(token_pieces, use.names = FALSE)
+  if (is.null(pieces)) {
+    pieces <- integer()
+  }
   return(unique(pieces))
 }
 
@@ -370,11 +381,29 @@ tokenize_piles <- function(str) {
 #'
 #' @param keyword Keyword string
 #' @param puzzle_result Puzzle result (required for some keywords)
+#' @param keyword_cache Optional environment that keeps resolved keywords
+#'   for the rest of one \code{parse_piles()} call
 #' @return Integer vector of piece IDs, or NULL if not a keyword
 #' @keywords internal
-parse_piles_keyword <- function(keyword, puzzle_result = NULL) {
+parse_piles_keyword <- function(keyword, puzzle_result = NULL, keyword_cache = NULL) {
   keyword <- tolower(trimws(keyword))
 
+  if (!is.null(keyword_cache) && exists(keyword, envir = keyword_cache, inherits = FALSE)) {
+    return(get(keyword, envir = keyword_cache, inherits = FALSE))
+  }
+  keyword_pieces <- resolve_piles_keyword(keyword, puzzle_result)
+  if (!is.null(keyword_cache)) {
+    assign(keyword, keyword_pieces, envir = keyword_cache)
+  }
+  keyword_pieces
+}
+
+#' Resolve one lower-case PILES keyword (internal)
+#'
+#' @inheritParams parse_piles_keyword
+#' @return Integer vector of piece IDs, or NULL if not a keyword
+#' @noRd
+resolve_piles_keyword <- function(keyword, puzzle_result = NULL) {
   # "center" - center piece of hexagonal puzzle
   if (keyword == "center") {
     return(1L)  # Center is always piece 1
