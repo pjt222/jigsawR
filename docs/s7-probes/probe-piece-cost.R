@@ -3,6 +3,7 @@
 # This measures construction only; reading piece fields through S7 objects is not measured.
 # Run from the package root with the project's renv library (the script calls devtools::load_all()):
 #   Rscript docs/s7-probes/probe-piece-cost.R
+# It calls devtools::clean_dll() first, which deletes the compiled objects in src/, so load_all() recompiles.
 # Numbers quoted in docs/s7-classes-plan.md: Windows, R 4.6.1, S7 1.0.1.
 options(renv.config.auto.snapshot = FALSE)
 devtools::clean_dll()  # forces a fresh compile, as in the measured run
