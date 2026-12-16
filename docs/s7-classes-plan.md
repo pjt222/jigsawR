@@ -163,8 +163,9 @@ too**: about 7 % of generation time for construction alone, plus reads through 1
 
 ## Alternatives to weigh before PR 1
 
-These come from the review. Measurements: Linux, R 4.6.1, S7 1.0.1, bench 1.1.4, a synthetic 10-field list
-(`review-probe-s3-vs-s7.R`); ranges span the medians of seven runs.
+These come from the review. Measurements: Linux, R 4.6.1, S7 1.0.1, bench 1.1.4, synthetic 10-field lists
+(`review-probe-s3-vs-s7.R`; for C2's assignment times, `review-probe-behaviour.R`); ranges span the medians of seven
+runs.
 
 - **C1. A plain S3 constructor and validator.** An S3 class built by `new_*()` and `validate_*()` functions did what
   the probes show for option B: it refused the bad `canvas_size`, dispatched to the subclass with `UseMethod()`,
@@ -180,12 +181,12 @@ These come from the review. Measurements: Linux, R 4.6.1, S7 1.0.1, bench 1.1.4,
   can be inspected, and the same class names if the package later moves to option A.
 - **C2. Validation after creation.** Under B as probed, `$<-`, `[[<-`, `modifyList()` and removing a required field
   all passed silently (`review-probe-behaviour.R`). Methods for `$<-` and `[[<-` that call `validate()` refused those
-  four writes, while the app's nested `pos$parameters$... <-` still worked, at 95 to 110 µs per assignment against
-  about 8 µs (two runs of 2,000 iterations); `[<-` needs a third method, and `names<-` still passes (Linux, synthetic,
-  `review-probe-behaviour.R`). The same `$<-` and `[[<-` methods work under S3 (tried for `$<-`, `modifyList()` and
-  the nested write, `review-probe-s3-vs-s7.R`). Under A, every `@<-` runs the validator and also checks each
-  property's type (`probe-validator-rules.R`). A swapped order passes under all of them, and A costs the list
-  interface.
+  four writes, while the app's nested `pos$parameters$... <-` still worked, at 93 to 110 µs per assignment against
+  about 8 µs without the methods (2,000 iterations); `[<-` needs a third method, and `names<-` still passes (Linux,
+  synthetic, `review-probe-behaviour.R`). The same `$<-` and `[[<-` methods work under S3 (tried for `$<-`,
+  `modifyList()` and the nested write, `review-probe-s3-vs-s7.R`). Under A, every `@<-` runs the validator and also
+  checks each property's type (`probe-validator-rules.R`). A swapped order passes under all of them, and A costs the
+  list interface.
 - **C3. Fix the bugs first, without a class.** Both canvas swaps can be fixed in the generators and the positioner,
   as commit 53c10af did for snic's `canvas_size`, and `adjacency` and `edge_map` added to the result. Doing this
   first ships the fixes whatever is decided about S7, and gives PR 1 a baseline in which only the class changes.
