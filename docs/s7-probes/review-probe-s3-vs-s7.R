@@ -1,7 +1,7 @@
 # Review probe: plain list vs an S3 class (constructor + validator) vs an S7 class_list subclass
 # (as probe-class-list.R): behaviour, dispatch, and costs.
 # Object: a SYNTHETIC 10-field list (a different one from review-probe-behaviour.R), not a real result.
-# Run with a library that has S7 and bench (e.g. the project's renv library):
+# Run with a library that has S7, bench and testthat (e.g. the project's renv library):
 #   Rscript --vanilla review-probe-s3-vs-s7.R
 # Numbers quoted in docs/s7-classes-plan.md: Linux, R 4.6.1, S7 1.0.1, bench 1.1.4.
 library(S7)
@@ -79,4 +79,11 @@ one_line <- function(e) gsub("\n", " ", conditionMessage(e))
 cat("S3 s$canvas_size <- 1:3:", tryCatch({ s2 <- s3_obj; s2$canvas_size <- 1:3; "no error" }, error = one_line), "\n")
 cat("S3 modifyList(s, list(canvas_size = 1)):", tryCatch({ modifyList(s3_obj, list(canvas_size = 1)); "no error" }, error = one_line), "\n")
 cat("S3 nested s$parameters[[1]] <- 'x':", tryCatch({ s2 <- s3_obj; s2$parameters[[1]] <- "x"; paste("ok; class", class(s2)[1]) }, error = one_line), "\n")
+
+cat("\n== C4 user-visible changes that S3 shares with S7\n")
+expect_ed3 <- function(f, ...) { testthat::local_edition(3); f(...); "pass" }
+cat("class(S3 object):", class(s3_obj), "\n")
+cat("expect_equal(S3 object, plain list):", tryCatch(expect_ed3(testthat::expect_equal, s3_obj, res), error = function(e) "fails"), "\n")
+cat("expect_equal(unclass(S3 object), plain list):", tryCatch(expect_ed3(testthat::expect_equal, unclass(s3_obj), res), error = function(e) "fails"), "\n")
+cat("expect_type(S3 object, 'list'):", tryCatch({ testthat::expect_type(s3_obj, "list"); "pass" }, error = function(e) "fails"), "\n")
 cat("DONE\n")

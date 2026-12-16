@@ -166,11 +166,15 @@ These come from the review. Measurements: Linux, R 4.6.1, S7 1.0.1, bench 1.1.4,
 - **C1. A plain S3 constructor and validator.** An S3 class built by `new_*()` and `validate_*()` functions did what
   the probes show for option B: it refused the bad `canvas_size`, dispatched to the subclass with `UseMethod()`,
   raised an error for a missing method (no default method defined) and kept `typeof()` `"list"`. It was also
-  `identical()` after an RDS round trip. Construction: 50 to 51 µs, against 221 to 236 µs for S7 and 1.0 µs for a
-  subset copy (2,000 iterations). A `$` read: 1.1 to 1.2 µs, against 4.8 µs for S7 and 0.28 µs for the list (20,000
-  iterations). S3 needs no R version bump, no load hooks and no `str()` method, and stores no validator in saved
-  files; neither validates after `$<-`. What S7 adds for B: `validate()` across all ancestors, generics that can be
-  inspected, and the same class names if the package later moves to option A.
+  `identical()` after an RDS round trip (on a list without an environment; with `fusion_data`, neither is).
+  Construction: 50 to 51 µs, against 221 to 236 µs for S7 and 1.0 µs for a subset copy (2,000 iterations). A `$` read:
+  1.1 to 1.2 µs, against 4.8 µs for S7 and 0.28 µs for the list (20,000 iterations). Both change `class()` and make
+  `expect_equal(result, plain_list)` fail; under S3, `unclass()` gives the plain list back
+  (`review-probe-s3-vs-s7.R`). S3 needs no load hooks and no `str()` method, and stores no validator in saved files;
+  neither validates after `$<-` without the methods in C2. S3 itself needs no R version bump, but S7 is already an
+  indirect dependency through ggplot2 4.x, which imports it with no minimum version; S7 1.0.0 and later need R 4.2
+  (installing jigsawR on R 4.1 was not tried). What S7 adds for B: `validate()` across all ancestors, generics that
+  can be inspected, and the same class names if the package later moves to option A.
 - **C2. Validation after creation.** Under B as probed, `$<-`, `[[<-`, `modifyList()` and removing a required field
   all passed silently (`review-probe-behaviour.R`). Methods for `$<-` and `[[<-` that call `validate()` refused those
   four writes, while the app's nested `pos$parameters$... <-` still worked, at 95 to 110 µs per assignment against
@@ -261,8 +265,8 @@ These come from the review. Measurements: Linux, R 4.6.1, S7 1.0.1, bench 1.1.4,
 
 Questions 1–5 come from the alternatives above and decide whether PR 1 happens in this form.
 
-1. **S7 or S3 (C1)?** If S7, which S7-only feature is the reason: `validate()` across ancestors, generics that can
-   be inspected, or a later move to properties?
+1. **S7 or S3 (C1)?** If S7, which S7-only feature is the reason: `validate()` across ancestors, generics that can be
+   inspected, a later move to properties, or another reason?
 2. **Interface and validation (C2):** B (the list stays the interface; checked at construction and by `validate()`,
    and after `$<-` and `[[<-` only with the methods in C2) or A (properties with `$` forwarding; every `@<-` checked;
    the list interface changes)?
