@@ -257,11 +257,11 @@ These come from the review. Measurements: Linux, R 4.6.1, S7 1.0.1, bench 1.1.4,
 - `R CMD check --as-cran` adds no NOTE to main's in the same environment (Windows R 4.6.1, `--no-manual --no-tests`:
   2 NOTEs, CRAN incoming feasibility, including `Remotes` and RCDT, which is not on CRAN, and pandoc not installed).
 - For all six types at offset 0 and offset > 0, fixed seeds, one platform: `svg_content` is byte-identical to main at
-  the merge base, and `S7_data(result)` passes `expect_equal()` against main's list. PR 2's exceptions: the whole
-  result of non-square voronoi and random at offset 0 (`canvas_size`, `svg_content`) and of non-square voronoi,
-  random and snic at offset > 0 (`pieces`, `canvas_size`, `canvas_offset`, `svg_content`); and every tessellation
-  result gains `adjacency` and `edge_map`. Voronoi needs deldir, random RCDT, and snic the snic package; a run states
-  which types it skipped.
+  the merge base, and `S7_data(result)` passes `expect_equal()` against main's list. PR 2's exceptions: for non-square
+  voronoi and random at offset 0, `canvas_size` and `svg_content` differ; for non-square voronoi, random and snic at
+  offset > 0, `pieces`, `canvas_size`, `canvas_offset` and `svg_content` differ; and every tessellation result gains
+  `adjacency` and `edge_map`. Voronoi needs deldir, random RCDT, and snic the snic package; a run states which types
+  it skipped.
 - `generate_puzzle()` timings before and after for the four puzzles in the per-piece table, one platform, with counts.
 - New tests: construction, each validator rule including `$type`, subclass dispatch, `str()` output, and a
   `saveRDS()` round trip compared with `expect_equal(S7_data(...))`.
