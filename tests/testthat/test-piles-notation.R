@@ -340,6 +340,12 @@ test_that("parse_piles gives repeated keywords the same pieces (#145)", {
   expect_equal(parse_piles("R1-(R1)-5", result, validate = FALSE), list(c(1L, 2L, 3L, 5L)))
 })
 
+test_that("parse_piles accepts a group longer than 10,000 characters (#145)", {
+  long_chain <- paste(1:2400, collapse = "-")
+  expect_gt(nchar(long_chain), 10000)
+  expect_equal(parse_piles(long_chain), list(1:2400))
+})
+
 test_that("parse_piles handles all keyword", {
   result <- generate_puzzle(
     type = "rectangular",

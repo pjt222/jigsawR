@@ -454,11 +454,16 @@ tokenize_piles <- function(str) {
 parse_piles_keyword <- function(keyword, puzzle_result = NULL, keyword_cache = NULL) {
   keyword <- tolower(trimws(keyword))
 
-  if (!is.null(keyword_cache) && exists(keyword, envir = keyword_cache, inherits = FALSE)) {
+  # Only keyword-shaped strings are cached: a group such as "1-2-3" is not a
+  # keyword, and an environment cannot hold a name over 10,000 bytes
+  use_cache <- !is.null(keyword_cache) &&
+    nchar(keyword, type = "bytes") <= 100 &&
+    grepl("^[a-z]+[0-9]*$", keyword)
+  if (use_cache && exists(keyword, envir = keyword_cache, inherits = FALSE)) {
     return(get(keyword, envir = keyword_cache, inherits = FALSE))
   }
   keyword_pieces <- resolve_piles_keyword(keyword, puzzle_result)
-  if (!is.null(keyword_cache)) {
+  if (use_cache) {
     assign(keyword, keyword_pieces, envir = keyword_cache)
   }
   keyword_pieces
