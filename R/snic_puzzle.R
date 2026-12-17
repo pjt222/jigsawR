@@ -305,27 +305,35 @@ fit_pixel_budget <- function(width, height, max_pixels) {
 #' @return TRUE or FALSE
 #' @noRd
 raw_profile_is_readable <- function(text_bytes) {
+  # A decompressed text can be tens of megabytes: grepRaw() and slices of a
+  # mebibyte keep the memory used here small next to the text itself
   n_bytes <- length(text_bytes)
   # The reader skips the first byte and the rest of the profile type line,
-  newline_at <- match(as.raw(0x0A), text_bytes[-1]) + 1
-  if (is.na(newline_at)) return(FALSE)
+  newline_at <- grepRaw(as.raw(0x0A), text_bytes, offset = 2, fixed = TRUE)
+  if (length(newline_at) == 0) return(FALSE)
   # then spaces and newlines up to the length
-  from_newline <- text_bytes[newline_at:n_bytes]
-  skipped <- match(FALSE, from_newline == as.raw(0x20) | from_newline == as.raw(0x0A)) - 1
-  if (is.na(skipped)) return(FALSE)
-  length_at <- newline_at + skipped
-  # The length must be digits, followed by a space or a newline in the text
-  from_length <- text_bytes[length_at:n_bytes]
-  digit_count <- match(FALSE, from_length >= as.raw(0x30) & from_length <= as.raw(0x39)) - 1
-  if (is.na(digit_count) || digit_count < 1 || digit_count > 10) return(FALSE)
-  delimiter <- text_bytes[length_at + digit_count]
+  length_at <- grepRaw("[^ \n]", text_bytes, offset = newline_at)
+  if (length(length_at) == 0) return(FALSE)
+  # The length must be 1 to 10 digits, followed by a space or a newline in the text
+  length_field <- text_bytes[length_at:min(n_bytes, length_at + 10)]
+  digit_count <- match(FALSE, length_field >= as.raw(0x30) & length_field <= as.raw(0x39)) - 1
+  if (is.na(digit_count) || digit_count < 1) return(FALSE)
+  delimiter <- length_field[digit_count + 1]
   if (delimiter != as.raw(0x20) && delimiter != as.raw(0x0A)) return(FALSE)
-  declared_length <- as.numeric(rawToChar(text_bytes[length_at:(length_at + digit_count - 1)]))
+  declared_length <- as.numeric(rawToChar(length_field[seq_len(digit_count)]))
   if (declared_length < 1 || declared_length > 2147483647) return(FALSE)
-  following <- text_bytes[(length_at + digit_count):n_bytes]
-  hex_digit_count <- sum((following >= as.raw(0x30) & following <= as.raw(0x39)) |
-                           (following >= as.raw(0x61) & following <= as.raw(0x66)))
-  hex_digit_count >= 2 * declared_length
+  # The text must hold two hexadecimal digits for each declared byte
+  hex_digit_bins <- c(0x30:0x39, 0x61:0x66) + 1
+  needed_digits <- 2 * declared_length
+  hex_digit_count <- 0
+  slice_start <- length_at + digit_count
+  while (slice_start <= n_bytes && hex_digit_count < needed_digits) {
+    slice_end <- min(n_bytes, slice_start + 1048575)
+    byte_counts <- tabulate(as.integer(text_bytes[slice_start:slice_end]) + 1L, nbins = 256)
+    hex_digit_count <- hex_digit_count + sum(byte_counts[hex_digit_bins])
+    slice_start <- slice_end + 1
+  }
+  hex_digit_count >= needed_digits
 }
 
 #' Check one PNG text or colour profile chunk before ImageMagick reads it
@@ -340,8 +348,8 @@ check_png_metadata_chunk <- function(chunk_name, chunk_data, budget_left) {
   n_bytes <- length(chunk_data)
   from <- function(start) if (start <= n_bytes) chunk_data[start:n_bytes] else raw(0)
   before_nul <- function(bytes) {
-    nul_at <- match(as.raw(0), bytes)
-    if (is.na(nul_at)) bytes else bytes[seq_len(nul_at - 1)]
+    nul_at <- grepRaw(as.raw(0), bytes, fixed = TRUE)
+    if (length(nul_at) == 0) bytes else bytes[seq_len(nul_at - 1)]
   }
   inflate <- function(compressed) tryCatch(memDecompress(compressed, "gzip"), error = function(e) NULL)
   # Each of these chunks starts with a keyword of 1 to 79 bytes and a NUL
@@ -361,10 +369,12 @@ check_png_metadata_chunk <- function(chunk_name, chunk_data, budget_left) {
     if (!compressed && chunk_data[keyword_length + 2] != as.raw(0)) return(NA)
     if (compressed && chunk_data[keyword_length + 3] != as.raw(0)) return(NA)
     after_method <- from(keyword_length + 4)
-    nul_positions <- which(after_method == as.raw(0))
-    if (length(nul_positions) < 2) return(NA)
-    text_bytes <- if (nul_positions[2] < length(after_method)) {
-      after_method[(nul_positions[2] + 1):length(after_method)]
+    first_nul <- grepRaw(as.raw(0), after_method, fixed = TRUE)
+    if (length(first_nul) == 0) return(NA)
+    second_nul <- grepRaw(as.raw(0), after_method, offset = first_nul + 1, fixed = TRUE)
+    if (length(second_nul) == 0) return(NA)
+    text_bytes <- if (second_nul < length(after_method)) {
+      after_method[(second_nul + 1):length(after_method)]
     } else {
       raw(0)
     }

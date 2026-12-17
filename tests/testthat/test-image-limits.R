@@ -571,6 +571,10 @@ test_that("raw_profile_is_readable reads the declared length as ImageMagick does
   expect_false(readable("\nexif\n       8x4578696600004d4d"))
   expect_false(readable("\nexif\n       0\n"))
   expect_false(readable("\n"))
+  # Digits counted over more than one slice of 1,048,576 bytes
+  long_profile <- function(declared) sprintf("\nexif\n%.0f\n%s", declared, strrep("0a", 600000))
+  expect_true(readable(long_profile(600000)))
+  expect_false(readable(long_profile(600001)))
 })
 
 test_that("a limit decodes a temporary copy of the checked bytes, not the caller's path", {
