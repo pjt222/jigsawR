@@ -291,6 +291,177 @@ fit_pixel_budget <- function(width, height, max_pixels) {
   list(width = fitted_width, height = fitted_height)
 }
 
+#' Whether ImageMagick reads a "Raw profile type" text within the text
+#'
+#' ImageMagick's PNG reader turns a text chunk whose keyword starts with
+#' "Raw profile type " into a profile: it reads the length the text declares,
+#' allocates that many bytes, and fills them from the hexadecimal digits that
+#' follow. This follows that reader (ImageMagick 6.9) and accepts a text only
+#' when the length is found where the reader looks for it and the text holds
+#' the digits for it, so that the allocation is never larger than the text.
+#'
+#' @param text_bytes The text as libpng passes it on: the bytes before its
+#'   first NUL
+#' @return TRUE or FALSE
+#' @noRd
+raw_profile_is_readable <- function(text_bytes) {
+  n_bytes <- length(text_bytes)
+  # The reader skips the first byte and the rest of the profile type line,
+  newline_at <- match(as.raw(0x0A), text_bytes[-1]) + 1
+  if (is.na(newline_at)) return(FALSE)
+  # then spaces and newlines up to the length
+  from_newline <- text_bytes[newline_at:n_bytes]
+  skipped <- match(FALSE, from_newline == as.raw(0x20) | from_newline == as.raw(0x0A)) - 1
+  if (is.na(skipped)) return(FALSE)
+  length_at <- newline_at + skipped
+  # The length must be digits, followed by a space or a newline in the text
+  from_length <- text_bytes[length_at:n_bytes]
+  digit_count <- match(FALSE, from_length >= as.raw(0x30) & from_length <= as.raw(0x39)) - 1
+  if (is.na(digit_count) || digit_count < 1 || digit_count > 10) return(FALSE)
+  delimiter <- text_bytes[length_at + digit_count]
+  if (delimiter != as.raw(0x20) && delimiter != as.raw(0x0A)) return(FALSE)
+  declared_length <- as.numeric(rawToChar(text_bytes[length_at:(length_at + digit_count - 1)]))
+  if (declared_length < 1 || declared_length > 2147483647) return(FALSE)
+  following <- text_bytes[(length_at + digit_count):n_bytes]
+  hex_digit_count <- sum((following >= as.raw(0x30) & following <= as.raw(0x39)) |
+                           (following >= as.raw(0x61) & following <= as.raw(0x66)))
+  hex_digit_count >= 2 * declared_length
+}
+
+#' Check one PNG text or colour profile chunk before ImageMagick reads it
+#'
+#' @param chunk_name "tEXt", "zTXt", "iTXt" or "iCCP"
+#' @param chunk_data The chunk's data, as a raw vector
+#' @param budget_left Compressed bytes that may still be kept
+#' @return NA to leave the chunk out; otherwise the compressed bytes it uses
+#'   up, 0 for a chunk that is not compressed
+#' @noRd
+check_png_metadata_chunk <- function(chunk_name, chunk_data, budget_left) {
+  n_bytes <- length(chunk_data)
+  from <- function(start) if (start <= n_bytes) chunk_data[start:n_bytes] else raw(0)
+  before_nul <- function(bytes) {
+    nul_at <- match(as.raw(0), bytes)
+    if (is.na(nul_at)) bytes else bytes[seq_len(nul_at - 1)]
+  }
+  inflate <- function(compressed) tryCatch(memDecompress(compressed, "gzip"), error = function(e) NULL)
+  # Each of these chunks starts with a keyword of 1 to 79 bytes and a NUL
+  keyword_length <- match(as.raw(0), chunk_data[seq_len(min(n_bytes, 80))]) - 1
+  if (is.na(keyword_length) || keyword_length < 1) return(NA)
+  raw_profile <- keyword_length >= 17 && identical(chunk_data[1:17], charToRaw("Raw profile type "))
+  text_is_readable <- function(text_bytes) !raw_profile || raw_profile_is_readable(before_nul(text_bytes))
+
+  if (chunk_name == "tEXt") {
+    return(if (text_is_readable(from(keyword_length + 2))) 0 else NA)
+  }
+  if (chunk_name == "iTXt") {
+    # Compression flag and method, then a language tag and a translated
+    # keyword, each ended by a NUL, then the text
+    if (n_bytes < keyword_length + 5) return(NA)
+    compressed <- chunk_data[keyword_length + 2] == as.raw(1)
+    if (!compressed && chunk_data[keyword_length + 2] != as.raw(0)) return(NA)
+    if (compressed && chunk_data[keyword_length + 3] != as.raw(0)) return(NA)
+    after_method <- from(keyword_length + 4)
+    nul_positions <- which(after_method == as.raw(0))
+    if (length(nul_positions) < 2) return(NA)
+    text_bytes <- if (nul_positions[2] < length(after_method)) {
+      after_method[(nul_positions[2] + 1):length(after_method)]
+    } else {
+      raw(0)
+    }
+    if (!compressed) return(if (text_is_readable(text_bytes)) 0 else NA)
+    if (n_bytes > budget_left || length(text_bytes) == 0) return(NA)
+    if (!raw_profile) return(n_bytes)
+    inflated <- inflate(text_bytes)
+    return(if (!is.null(inflated) && text_is_readable(inflated)) n_bytes else NA)
+  }
+  # zTXt and iCCP: a compression method of 0, then a zlib stream
+  if (n_bytes < keyword_length + 3 || chunk_data[keyword_length + 2] != as.raw(0)) return(NA)
+  if (n_bytes > budget_left) return(NA)
+  if (chunk_name == "zTXt" && !raw_profile) return(n_bytes)
+  inflated <- inflate(from(keyword_length + 3))
+  if (is.null(inflated)) return(NA)
+  if (chunk_name == "zTXt") return(if (text_is_readable(inflated)) n_bytes else NA)
+  # libpng allocates the profile length the profile declares
+  if (length(inflated) < 132) return(NA)
+  declared_length <- sum(as.numeric(inflated[1:4]) * c(16777216, 65536, 256, 1))
+  if (declared_length < 132 || declared_length > length(inflated)) return(NA)
+  n_bytes
+}
+
+#' Copy of a PNG's bytes without metadata ImageMagick could expand
+#'
+#' libpng decompresses zTXt, iTXt and iCCP chunks and allocates the profile
+#' length an iCCP chunk declares, and ImageMagick allocates the length a "Raw
+#' profile type" text declares. Before ImageMagick reads a PNG under a pixel
+#' limit, those chunks are checked here and a chunk that fails is left out:
+#' compressed chunks are kept while their data totals at most
+#' `compressed_budget` bytes; an iCCP chunk only if its profile, decompressed
+#' here, holds the length it declares; a raw profile text only if
+#' raw_profile_is_readable() accepts it. Other chunks are copied unchanged,
+#' and so are the bytes after the point where the chunk sequence cannot be
+#' followed, since libpng stops there too. Real files have a few dozen text
+#' chunks and at most a few thousand chunks in all; text and profile chunks
+#' after the first `max_checked_chunks` are left out unchecked, and a file
+#' with more than `max_chunks` chunks is not read, so that crafted bytes
+#' cannot keep the walk busy for seconds.
+#'
+#' @param file_bytes The PNG's bytes, as a raw vector
+#' @param compressed_budget Largest total size, in bytes, of the compressed
+#'   chunks kept. Deflate expands data at most about 1,032 times, so this
+#'   also bounds the decompressed metadata.
+#' @param max_chunks Largest number of chunks walked
+#' @param max_checked_chunks Largest number of text and profile chunks checked
+#' @return The bytes to decode, as a raw vector: file_bytes itself when no
+#'   chunk is left out; or NULL when the file has more than max_chunks chunks
+#' @noRd
+png_without_unreadable_metadata <- function(file_bytes, compressed_budget = 65536,
+                                            max_chunks = 100000, max_checked_chunks = 1000) {
+  n_bytes <- length(file_bytes)
+  # A chunk's length and type, each read as one number from its first 8 bytes
+  big_endian_weights <- c(16777216, 65536, 256, 1)
+  field_weights <- cbind(c(big_endian_weights, 0, 0, 0, 0), c(0, 0, 0, 0, big_endian_weights))
+  type_code <- function(chunk_name) sum(as.numeric(charToRaw(chunk_name)) * big_endian_weights)
+  checked_codes <- vapply(c("tEXt", "zTXt", "iTXt", "iCCP"), type_code, numeric(1))
+  end_code <- type_code("IEND")
+  dropped_ranges <- list()
+  budget_left <- compressed_budget
+  chunks_walked <- 0
+  chunks_checked <- 0
+  position <- 9
+  while (position + 11 <= n_bytes) {
+    chunks_walked <- chunks_walked + 1
+    if (chunks_walked > max_chunks) return(NULL)
+    chunk_fields <- as.numeric(file_bytes[position:(position + 7)]) %*% field_weights
+    data_length <- chunk_fields[1]
+    chunk_last <- position + 11 + data_length
+    if (data_length > 2147483647 || chunk_last > n_bytes) break
+    checked_index <- match(chunk_fields[2], checked_codes)
+    if (!is.na(checked_index)) {
+      chunks_checked <- chunks_checked + 1
+      used_budget <- NA
+      if (chunks_checked <= max_checked_chunks) {
+        chunk_data <- if (data_length > 0) file_bytes[(position + 8):(position + 7 + data_length)] else raw(0)
+        used_budget <- check_png_metadata_chunk(names(checked_codes)[checked_index], chunk_data, budget_left)
+      }
+      if (is.na(used_budget)) {
+        dropped_ranges[[length(dropped_ranges) + 1]] <- c(position, chunk_last)
+      } else {
+        budget_left <- budget_left - used_budget
+      }
+    }
+    if (chunk_fields[2] == end_code) break
+    position <- chunk_last + 1
+  }
+  if (length(dropped_ranges) == 0) return(file_bytes)
+  dropped_ranges <- do.call(rbind, dropped_ranges)
+  kept_starts <- c(1, dropped_ranges[, 2] + 1)
+  kept_ends <- c(dropped_ranges[, 1] - 1, n_bytes)
+  kept_pieces <- Map(function(kept_start, kept_end) {
+    if (kept_start <= kept_end) file_bytes[kept_start:kept_end] else raw(0)
+  }, kept_starts, kept_ends)
+  do.call(c, unname(kept_pieces))
+}
+
 #' First frame of an image, a GIF frame drawn on a canvas that contains it
 #'
 #' A GIF frame may cover only part of the GIF's logical screen, or reach
@@ -389,10 +560,13 @@ read_snic_image <- function(image_path, max_image_pixels = NULL) {
     read_defines <- c("profile:skip" = "IPTC")
   }
   if (header$format == "png") {
-    # Bound the memory ImageMagick may use for a PNG's metadata chunks: each
-    # chunk at 1,000,000 bytes once decompressed, and at most 32 text and
-    # other ancillary chunks kept
-    read_defines <- c("png:chunk-malloc-max" = "1000000", "png:chunk-cache-max" = "32")
+    file_bytes <- png_without_unreadable_metadata(file_bytes)
+    if (is.null(file_bytes)) {
+      cli::cli_abort(c(
+        "The image has more than 100,000 PNG chunks, more than can be checked with a pixel limit.",
+        "i" = "With a pixel limit, the text and colour profile chunks of a PNG image are checked before it is decoded."
+      ), call = NULL)
+    }
   }
   if (header$format == "jpeg" && header_pixels > max_image_pixels) {
     # Ask libjpeg for the smallest scale that still covers the budget

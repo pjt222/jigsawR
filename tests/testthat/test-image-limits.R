@@ -78,6 +78,18 @@ png_with_chunks <- function(ancillary_chunks) {
     png_chunk("IEND", raw(0)))
 }
 
+# Chunk types of a PNG, in order
+png_chunk_names <- function(png_bytes) {
+  chunk_names <- character()
+  position <- 9
+  while (position + 11 <= length(png_bytes)) {
+    data_length <- sum(as.numeric(png_bytes[position:(position + 3)]) * c(16777216, 65536, 256, 1))
+    chunk_names <- c(chunk_names, rawToChar(png_bytes[(position + 4):(position + 7)]))
+    position <- position + 12 + data_length
+  }
+  chunk_names
+}
+
 write_test_image <- function(format, width = 30, height = 20, color = "steelblue",
                              fileext = paste0(".", format)) {
   file_path <- tempfile(fileext = fileext)
@@ -390,8 +402,7 @@ test_that("a JPEG over the limit is decoded at a reduced scale", {
 
   expect_length(read_defines, 3)
   expect_named(read_defines[[1]][[1]], c("profile:skip", "jpeg:size"))
-  expect_identical(read_defines[[2]][[1]],
-                   c("png:chunk-malloc-max" = "1000000", "png:chunk-cache-max" = "32"))
+  expect_null(read_defines[[2]][[1]])
   expect_identical(read_defines[[3]][[1]], c("profile:skip" = "IPTC"))
   # libjpeg decodes the 400 x 600 JPEG at 1/8 scale, within four times the limit
   expect_equal(decoded_pixels, c(50 * 75, 400 * 600, 400 * 600))
@@ -428,27 +439,133 @@ test_that("a limit reads a JPEG's APP13 segment by its length, as the header wal
   expect_equal(unlist(magick::image_info(decoded)[c("width", "height")]), c(width = 64, height = 48))
 })
 
-test_that("a limit bounds the text chunks ImageMagick keeps from a PNG", {
+test_that("a limit keeps the metadata ImageMagick reads from an ordinary PNG", {
   skip_if_not_installed("magick")
   expect_identical(crc32_of(charToRaw("IEND")), 2923585666)
-  kept_keys <- function(img) sum(grepl("^key[0-9]+$", magick::image_attributes(img)$property))
-  text_chunks <- lapply(seq_len(40), function(chunk_index) {
-    png_chunk("tEXt", c(charToRaw(sprintf("key%02d", chunk_index)), as.raw(0), charToRaw("value")))
-  })
-  png_path <- write_test_bytes(png_with_chunks(text_chunks), ".png")
-  expect_equal(kept_keys(read_snic_image(png_path, max_image_pixels = NULL)), 40)
-  expect_lt(kept_keys(read_snic_image(png_path, max_image_pixels = 100)), 32)
+  # ImageMagick writes a photo's EXIF properties as text chunks, its XMP as
+  # a compressed raw profile and its colour profile as an iCCP chunk
+  photo_path <- system.file("extdata", "sample_image.jpg", package = "jigsawR")
+  png_path <- tempfile(fileext = ".png")
+  magick::image_write(magick::image_read(photo_path), png_path, format = "png")
+  png_bytes <- readBin(png_path, "raw", n = file.size(png_path))
+  chunk_names <- png_chunk_names(png_bytes)
+  expect_true(all(c("iCCP", "zTXt") %in% chunk_names))
+  expect_gt(sum(chunk_names == "tEXt"), 32)
+  expect_identical(png_without_unreadable_metadata(png_bytes), png_bytes)
 
-  # A compressed text chunk of more than 1,000,000 bytes once decompressed is skipped
-  keeps_compressed_text <- function(n_bytes) {
-    text_chunk <- png_chunk("zTXt", c(charToRaw("big"), as.raw(c(0, 0)),
-                                      memCompress(as.raw(rep(0x41, n_bytes)), "gzip")))
-    img <- read_snic_image(write_test_bytes(png_with_chunks(list(text_chunk)), ".png"),
-                           max_image_pixels = 100)
-    "big" %in% magick::image_attributes(img)$property
+  # The 400 x 600 image under the limit, and over it, where it is reduced
+  for (pixel_limit in c(1e6, 20000)) {
+    loaded <- load_image_for_snic(png_path, max_image_pixels = pixel_limit)
+    expect_lte(loaded$width * loaded$height, pixel_limit)
+    expect_match(encode_image_base64(png_path, pixel_limit), "^data:image/jpeg;base64,")
   }
-  expect_true(keeps_compressed_text(900000))
-  expect_false(keeps_compressed_text(1100000))
+  expect_identical(encode_image_base64(png_path, 1e6), encode_image_base64(png_path, NULL))
+})
+
+test_that("a limit leaves out PNG metadata that declares more than it holds", {
+  skip_if_not_installed("magick")
+  # The 16 hexadecimal digits of an 8-byte raw profile
+  raw_profile <- function(declared) charToRaw(sprintf("\nexif\n%8.0f\n4578696600004d4d\n", declared))
+  raw_profile_chunk <- function(chunk_type, declared) {
+    keyword <- charToRaw("Raw profile type exif")
+    switch(chunk_type,
+      tEXt = png_chunk("tEXt", c(keyword, as.raw(0), raw_profile(declared))),
+      zTXt = png_chunk("zTXt", c(keyword, as.raw(c(0, 0)), memCompress(raw_profile(declared), "gzip"))),
+      iTXt = png_chunk("iTXt", c(keyword, as.raw(c(0, 0, 0, 0, 0)), raw_profile(declared))),
+      iTXt_compressed = png_chunk("iTXt", c(keyword, as.raw(c(0, 1, 0, 0, 0)),
+                                            memCompress(raw_profile(declared), "gzip"))))
+  }
+  icc_chunk <- function(declared, held) {
+    png_chunk("iCCP", c(charToRaw("icc"), as.raw(c(0, 0)),
+                        memCompress(c(big_endian_32(declared), raw(held - 4)), "gzip")))
+  }
+  keeps <- function(chunk) {
+    png_bytes <- png_with_chunks(list(chunk))
+    identical(png_without_unreadable_metadata(png_bytes), png_bytes)
+  }
+  for (chunk_type in c("tEXt", "zTXt", "iTXt", "iTXt_compressed")) {
+    expect_true(keeps(raw_profile_chunk(chunk_type, 8)))
+    expect_false(keeps(raw_profile_chunk(chunk_type, 9)))
+    expect_false(keeps(raw_profile_chunk(chunk_type, 1e9)))
+  }
+  expect_true(keeps(icc_chunk(200, 200)))
+  expect_false(keeps(icc_chunk(201, 200)))
+  expect_false(keeps(icc_chunk(1e9, 200)))
+  expect_false(keeps(icc_chunk(100, 200)))
+  expect_false(keeps(png_chunk("iCCP", c(charToRaw("icc"), as.raw(c(0, 0)), as.raw(1:50)))))
+  # Text that is not a raw profile is kept as it is
+  expect_true(keeps(png_chunk("tEXt", c(charToRaw("Comment"), as.raw(0), charToRaw("\nexif\n 999\n")))))
+
+  # The image loads without the chunks left out
+  png_path <- write_test_bytes(png_with_chunks(list(
+    raw_profile_chunk("tEXt", 1e9), raw_profile_chunk("zTXt", 1e9), icc_chunk(1e9, 200))), ".png")
+  expect_identical(png_chunk_names(png_without_unreadable_metadata(readBin(png_path, "raw", n = 1000))),
+                   c("IHDR", "IDAT", "IEND"))
+  expect_equal(load_image_for_snic(png_path, max_image_pixels = 100)$width, 1)
+
+  # libpng reads nothing after IEND, nor past a chunk cut short by the end
+  # of the file, so those bytes are copied unchanged
+  after_end <- c(png_with_chunks(list()), raw_profile_chunk("tEXt", 1e9))
+  expect_identical(png_without_unreadable_metadata(after_end), after_end)
+  cut_short <- png_with_chunks(list(raw_profile_chunk("tEXt", 1e9)))[1:60]
+  expect_identical(png_without_unreadable_metadata(cut_short), cut_short)
+})
+
+test_that("a limit checks at most 1,000 PNG text chunks and reads at most 100,000 chunks", {
+  text_chunk <- png_chunk("tEXt", c(charToRaw("key"), as.raw(0), charToRaw("value")))
+  png_bytes <- png_with_chunks(rep(list(text_chunk), 5))
+  # Text chunks after the first max_checked_chunks are left out unchecked
+  filtered <- png_without_unreadable_metadata(png_bytes, max_checked_chunks = 3)
+  expect_equal(sum(png_chunk_names(filtered) == "tEXt"), 3)
+  # IHDR, 5 tEXt, IDAT and IEND: 8 chunks
+  expect_identical(png_without_unreadable_metadata(png_bytes, max_chunks = 8), png_bytes)
+  expect_null(png_without_unreadable_metadata(png_bytes, max_chunks = 7))
+
+  skip_if_not_installed("magick")
+  many_chunks <- png_with_chunks(rep(list(png_chunk("prIv", raw(0))), 100000))
+  refusal <- expect_error(read_snic_image(write_test_bytes(many_chunks, ".png"), max_image_pixels = 100),
+                          "The image has more than 100,000 PNG chunks")
+  expect_null(conditionCall(refusal))
+  expect_false(grepl("\n", refusal$message))
+  expect_lte(nchar(refusal$message), 120)
+})
+
+test_that("a limit keeps compressed PNG metadata up to 64 KiB in total", {
+  set.seed(145)
+  # Random letters barely compress, so each chunk keeps about 6,000 bytes
+  chunks <- lapply(seq_len(20), function(chunk_index) {
+    png_chunk("zTXt", c(charToRaw(sprintf("key%02d", chunk_index)), as.raw(c(0, 0)),
+                        memCompress(as.raw(sample(65:90, 10000, replace = TRUE)), "gzip")))
+  })
+  budget_left <- 65536
+  expected_kept <- 0
+  for (chunk in chunks) {
+    if (length(chunk) - 12 <= budget_left) {
+      budget_left <- budget_left - (length(chunk) - 12)
+      expected_kept <- expected_kept + 1
+    }
+  }
+  expect_gt(expected_kept, 5)
+  expect_lt(expected_kept, 20)
+  filtered <- png_without_unreadable_metadata(png_with_chunks(chunks))
+  expect_equal(sum(png_chunk_names(filtered) == "zTXt"), expected_kept)
+})
+
+test_that("raw_profile_is_readable reads the declared length as ImageMagick does", {
+  readable <- function(text) raw_profile_is_readable(charToRaw(text))
+  expect_true(readable("\nexif\n       8\n4578696600004d4d\n"))
+  expect_true(readable("\nexif\n8 4578 6966 0000 4d4d"))
+  expect_false(readable("\nexif\n       9\n4578696600004d4d\n"))
+  # Upper-case digits are not hexadecimal digits to the reader
+  expect_false(readable("\nexif\n       8\n4578696600004D4D\n"))
+  # No newline after the first byte, no length, a length the text ends in,
+  # a length followed by another character, or a length of 0
+  expect_false(readable("\nexif       8 4578696600004d4d"))
+  expect_false(readable("\nexif\n   \n"))
+  expect_false(readable("\nexif\n       8"))
+  expect_false(readable("\nexif\n       8x4578696600004d4d"))
+  expect_false(readable("\nexif\n       0\n"))
+  expect_false(readable("\n"))
 })
 
 test_that("a limit decodes a temporary copy of the checked bytes, not the caller's path", {
