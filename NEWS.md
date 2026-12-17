@@ -22,11 +22,11 @@
   (default `NULL`, no limit). With a limit, the image's format and size are
   read from its header before it is decoded: only PNG, JPEG, GIF and BMP files
   are accepted, an image with more pixels is reduced to the limit before it is
-  segmented and before it is embedded in the SVG, and an image that would need
-  more than four times the limit to decode is refused. A baseline JPEG with a
-  single scan is decoded at down to 1/8 of its width and height, so it may have
-  up to 256 times the limit. `render_puzzle_svg()`
-  takes the same argument for the embedded image (#145)
+  segmented and before it is embedded in the SVG, and an image with more than
+  16 times the limit is refused. A baseline JPEG with a single scan is decoded
+  at down to 1/8 of its width and height, so it may have up to 256 times the
+  limit. `render_puzzle_svg()` takes the same argument for the embedded image
+  (#145)
 * SNIC puzzles use the first frame of a multi-frame image, such as an animated
   GIF, and draw a GIF frame that covers only part of the GIF's canvas on that
   canvas. Before, such images failed with a `dims` error, and
@@ -35,8 +35,8 @@
 * The Shiny app states its 5 MB upload limit and the accepted image formats
   next to the upload control, sets `shiny.maxRequestSize` to that limit,
   scales SNIC images with more than 1,000,000 pixels down to that size, and
-  refuses images with more than 4,000,000 pixels unless they are single-scan
-  baseline JPEGs (#145)
+  refuses images with more than 16,000,000 pixels, or single-scan baseline
+  JPEGs with more than 256,000,000 (#145)
 
 # jigsawR 0.4.0
 

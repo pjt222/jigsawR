@@ -502,8 +502,10 @@ ui <- page_fluid(
                     "Images with more than ",
                     format(snic_max_image_pixels, big.mark = ",", scientific = FALSE),
                     " pixels are scaled down; images with more than ",
-                    format(4 * snic_max_image_pixels, big.mark = ",", scientific = FALSE),
-                    " pixels are refused, unless they are single-scan baseline JPEGs."
+                    format(16 * snic_max_image_pixels, big.mark = ",", scientific = FALSE),
+                    " pixels are refused (single-scan baseline JPEGs: more than ",
+                    format(256 * snic_max_image_pixels, big.mark = ",", scientific = FALSE),
+                    ")."
                   )
                 ),
 

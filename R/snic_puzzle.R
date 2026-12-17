@@ -329,9 +329,10 @@ first_frame_on_canvas <- function(img, header = NULL) {
 #' @param image_path Path to the image file
 #' @param max_image_pixels NULL for no limit, or the largest number of pixels
 #'   the returned image may have. With a limit, only PNG, JPEG, GIF and BMP
-#'   files are read; a baseline JPEG with a single scan is decoded at a
-#'   reduced scale (down to 1/8 of its width and height), and an image that
-#'   would still need more than four times the limit to decode is refused.
+#'   files are read, and an image with more than 16 times the limit is
+#'   refused. A baseline JPEG with a single scan is decoded at a reduced scale
+#'   (down to 1/8 of its width and height), so it may have up to 256 times the
+#'   limit.
 #' @return A magick image with one frame
 #' @noRd
 read_snic_image <- function(image_path, max_image_pixels = NULL) {
@@ -357,11 +358,10 @@ read_snic_image <- function(image_path, max_image_pixels = NULL) {
     ), call = NULL)
   }
   header_pixels <- header$width * header$height
-  # Nothing is decoded at more than four times the limit. libjpeg decodes a
-  # baseline JPEG with a single scan at down to 1/8 of its width and height,
-  # so such a JPEG may be 64 times larger
-  decode_limit <- 4 * max_image_pixels
-  largest_readable <- if (isTRUE(header$scaled_decode)) 64 * decode_limit else decode_limit
+  # An image is decoded whole, so it may have up to 16 times the limit.
+  # libjpeg decodes a baseline JPEG with a single scan at down to 1/8 of its
+  # width and height, so such a JPEG may have up to 256 times the limit
+  largest_readable <- if (isTRUE(header$scaled_decode)) 256 * max_image_pixels else 16 * max_image_pixels
   if (header_pixels > largest_readable) {
     image_width <- format(header$width, scientific = FALSE)
     image_height <- format(header$height, scientific = FALSE)
@@ -370,9 +370,9 @@ read_snic_image <- function(image_path, max_image_pixels = NULL) {
     format_rule <- if (isTRUE(header$scaled_decode)) {
       "A baseline JPEG image with a single scan may have up to 256 times the limit."
     } else if (header$format == "jpeg") {
-      "A JPEG image that is not baseline with a single scan may have up to four times the limit."
+      "A JPEG image that is not baseline with a single scan may have up to 16 times the limit."
     } else {
-      paste("A", toupper(header$format), "image may have up to four times the limit.")
+      paste("A", toupper(header$format), "image may have up to 16 times the limit.")
     }
     cli::cli_abort(c(
       "The image has {image_width} x {image_height} pixels, more than the {largest_label} that can be read with a limit of {limit_label}.",

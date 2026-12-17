@@ -68,13 +68,13 @@
 #'   keeping its aspect ratio up to rounding, before it is segmented and before
 #'   it is embedded in the SVG. With a limit, the image's format and size are
 #'   read from its header before it is decoded: only PNG, JPEG, GIF and BMP
-#'   files are accepted, a baseline JPEG with a single scan is decoded at a
-#'   reduced scale (down to 1/8 of its width and height, so it may have up to
-#'   256 times the limit), and an image that would still need more than four
-#'   times the limit to decode is refused. Only the first frame of a
-#'   multi-frame image is used, with or without a limit, and a GIF frame is
-#'   drawn on the GIF's canvas. Set a limit for an image from an untrusted
-#'   source: without one, the whole image is decoded, however large.
+#'   files are accepted, and an image with more than 16 times the limit is
+#'   refused. A baseline JPEG with a single scan is decoded at a reduced
+#'   scale (down to 1/8 of its width and height), so it may have up to 256
+#'   times the limit. Only the first frame of a multi-frame image is used,
+#'   with or without a limit, and a GIF frame is drawn on the GIF's canvas.
+#'   Set a limit for an image from an untrusted source: without one, the
+#'   whole image is decoded, however large.
 #' @param output DEPRECATED: Use offset parameter instead
 #' @return List with svg_content, pieces, canvas_size, parameters, and fusion_data (if applicable)
 #'
