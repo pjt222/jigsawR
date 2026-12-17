@@ -1,0 +1,314 @@
+# Tests for the SNIC image limits (Issue #145): header reading, the pixel
+# budget, the capped reader and its use in generate_puzzle()
+
+# ============================================================================
+# Helpers
+# ============================================================================
+
+write_test_bytes <- function(bytes, fileext) {
+  file_path <- tempfile(fileext = fileext)
+  writeBin(bytes, file_path)
+  file_path
+}
+
+big_endian_32 <- function(value) {
+  as.raw(c(value %/% 2^24, (value %/% 2^16) %% 256, (value %/% 2^8) %% 256, value %% 256))
+}
+big_endian_16 <- function(value) as.raw(c(value %/% 256, value %% 256))
+little_endian_16 <- function(value) as.raw(c(value %% 256, value %/% 256))
+little_endian_32 <- function(value) {
+  if (value < 0) value <- value + 2^32
+  as.raw(c(value %% 256, (value %/% 2^8) %% 256, (value %/% 2^16) %% 256, value %/% 2^24))
+}
+
+# A PNG signature and IHDR chunk with the given size, and no image data
+png_header_bytes <- function(width, height) {
+  c(as.raw(c(0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)),
+    big_endian_32(13), charToRaw("IHDR"),
+    big_endian_32(width), big_endian_32(height),
+    as.raw(c(8, 2, 0, 0, 0)), as.raw(c(0, 0, 0, 0)))
+}
+
+write_test_image <- function(format, width = 30, height = 20, color = "steelblue",
+                             fileext = paste0(".", format)) {
+  file_path <- tempfile(fileext = fileext)
+  magick::image_write(magick::image_blank(width, height, color), file_path, format = format)
+  file_path
+}
+
+embedded_image_size <- function(svg_content) {
+  data_uri <- regmatches(svg_content,
+                         regexpr("data:image/jpeg;base64,[A-Za-z0-9+/=]+", svg_content))
+  image_bytes <- base64enc::base64decode(sub("^data:image/jpeg;base64,", "", data_uri))
+  info <- magick::image_info(magick::image_read(image_bytes))
+  c(width = info$width, height = info$height)
+}
+
+# ============================================================================
+# read_image_header()
+# ============================================================================
+
+test_that("read_image_header reads the size of each accepted format", {
+  skip_if_not_installed("magick")
+
+  for (image_format in c("png", "jpeg", "gif", "bmp")) {
+    header <- read_image_header(write_test_image(image_format, 30, 20))
+    expect_identical(header$format, image_format)
+    expect_equal(c(header$width, header$height), c(30, 20))
+  }
+})
+
+test_that("read_image_header reads a PNG size without the image data", {
+  header <- read_image_header(write_test_bytes(png_header_bytes(20000, 20000), ".png"))
+  expect_identical(header, list(format = "png", width = 20000, height = 20000))
+})
+
+test_that("read_image_header walks JPEG segments up to a progressive frame header", {
+  large_app_segment <- c(as.raw(c(0xFF, 0xE1, 0xFF, 0xFF)), raw(65533))
+  small_app_segment <- c(as.raw(c(0xFF, 0xE2)), big_endian_16(16), raw(14))
+  fill_byte <- as.raw(0xFF)
+  progressive_frame <- c(as.raw(c(0xFF, 0xC2)), big_endian_16(17), as.raw(8),
+                         big_endian_16(3000), big_endian_16(4000), as.raw(3), raw(9))
+  jpeg_bytes <- c(as.raw(c(0xFF, 0xD8)), large_app_segment, small_app_segment,
+                  fill_byte, progressive_frame, as.raw(c(0xFF, 0xD9)))
+
+  header <- read_image_header(write_test_bytes(jpeg_bytes, ".jpg"))
+  expect_identical(header, list(format = "jpeg", width = 4000, height = 3000))
+})
+
+test_that("read_image_header covers the first GIF frame beyond the logical screen", {
+  gif_bytes <- c(
+    charToRaw("GIF89a"), little_endian_16(10), little_endian_16(10),
+    as.raw(c(0x80, 0, 0)), raw(6),                      # global colour table of 2
+    as.raw(c(0x21, 0xF9, 4, 0, 0, 0, 0, 0)),            # graphic control extension
+    as.raw(0x21), as.raw(0xFE), as.raw(3), charToRaw("abc"), as.raw(0),  # comment
+    as.raw(0x2C), little_endian_16(5), little_endian_16(0),
+    little_endian_16(100), little_endian_16(3), as.raw(0)
+  )
+  header <- read_image_header(write_test_bytes(gif_bytes, ".gif"))
+  expect_identical(header, list(format = "gif", width = 105, height = 10))
+})
+
+test_that("read_image_header reads both BMP header layouts", {
+  file_header <- c(charToRaw("BM"), raw(12))
+  core_header <- c(little_endian_32(12), little_endian_16(640), little_endian_16(480),
+                   little_endian_16(1), little_endian_16(24))
+  info_header <- c(little_endian_32(40), little_endian_32(640), little_endian_32(-480),
+                   raw(28))
+
+  expect_identical(read_image_header(write_test_bytes(c(file_header, core_header), ".bmp")),
+                   list(format = "bmp", width = 640, height = 480))
+  expect_identical(read_image_header(write_test_bytes(c(file_header, info_header), ".bmp")),
+                   list(format = "bmp", width = 640, height = 480))
+})
+
+test_that("read_image_header returns NULL for files it cannot read", {
+  png_signature_only <- as.raw(c(0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A))
+  jpeg_scan_before_frame <- as.raw(c(0xFF, 0xD8, 0xFF, 0xDA, 0x00, 0x08, 0, 0, 0, 0, 0, 0))
+
+  expect_null(read_image_header(write_test_bytes(charToRaw("not an image\n"), ".png")))
+  expect_null(read_image_header(write_test_bytes(raw(0), ".png")))
+  expect_null(read_image_header(write_test_bytes(png_signature_only, ".png")))
+  expect_null(read_image_header(write_test_bytes(jpeg_scan_before_frame, ".jpg")))
+  expect_null(read_image_header(write_test_bytes(png_header_bytes(0, 10), ".png")))
+  png_without_ihdr <- png_header_bytes(10, 10)
+  png_without_ihdr[13:16] <- charToRaw("tEXt")
+  expect_null(read_image_header(write_test_bytes(png_without_ihdr, ".png")))
+})
+
+# ============================================================================
+# fit_pixel_budget() and check_max_image_pixels()
+# ============================================================================
+
+test_that("fit_pixel_budget stays within the budget and keeps the aspect ratio", {
+  fitted <- fit_pixel_budget(4000, 3000, 1e6)
+  expect_lte(fitted$width * fitted$height, 1e6)
+  expect_equal(fitted$width / fitted$height, 4 / 3, tolerance = 0.01)
+
+  extreme <- fit_pixel_budget(100000, 1, 1000)
+  expect_lte(extreme$width * extreme$height, 1000)
+  expect_gte(extreme$height, 1)
+
+  expect_identical(fit_pixel_budget(400, 600, 240000), list(width = 400, height = 600))
+})
+
+test_that("check_max_image_pixels accepts NULL or one number of at least 1", {
+  expect_silent(check_max_image_pixels(NULL))
+  expect_silent(check_max_image_pixels(1))
+  expect_silent(check_max_image_pixels(1e6))
+  for (invalid_value in list(0, -5, NA_real_, Inf, "1e6", c(1, 2))) {
+    expect_error(check_max_image_pixels(invalid_value), "max_image_pixels")
+  }
+})
+
+# ============================================================================
+# read_snic_image() and load_image_for_snic()
+# ============================================================================
+
+test_that("without a limit, the image is read as magick reads it", {
+  skip_if_not_installed("magick")
+  jpeg_path <- write_test_image("jpeg", 30, 20, "tomato")
+
+  direct_pixels <- magick::image_data(magick::image_read(jpeg_path), channels = "rgb")
+  reader_pixels <- magick::image_data(read_snic_image(jpeg_path), channels = "rgb")
+  expect_identical(reader_pixels, direct_pixels)
+
+  loaded <- load_image_for_snic(jpeg_path)
+  expect_equal(c(loaded$width, loaded$height), c(30, 20))
+})
+
+test_that("a limit reduces a larger image and keeps a smaller one", {
+  skip_if_not_installed("magick")
+  png_path <- write_test_image("png", 300, 200)
+
+  # 60,000 pixels: within four times the limit, so decoded and then reduced
+  reduced <- load_image_for_snic(png_path, max_image_pixels = 20000)
+  expect_lte(reduced$width * reduced$height, 20000)
+  expect_equal(reduced$width / reduced$height, 1.5, tolerance = 0.05)
+  expect_identical(dim(reduced$array), c(as.integer(reduced$height), as.integer(reduced$width), 3L))
+
+  kept <- load_image_for_snic(png_path, max_image_pixels = 60000)
+  expect_equal(c(kept$width, kept$height), c(300, 200))
+})
+
+test_that("a JPEG over the limit is decoded at a reduced scale", {
+  skip_if_not_installed("magick")
+  jpeg_path <- write_test_image("jpeg", 400, 600)
+  png_path <- write_test_image("png", 400, 600)
+
+  real_image_read <- magick::image_read
+  read_defines <- list()
+  read_specs <- character()
+  local_mocked_bindings(
+    image_read = function(path, ..., defines = NULL) {
+      read_defines[[length(read_defines) + 1]] <<- list(defines)
+      read_specs[[length(read_specs) + 1]] <<- path
+      real_image_read(path, ..., defines = defines)
+    },
+    .package = "magick"
+  )
+
+  read_snic_image(jpeg_path, max_image_pixels = 1000)
+  read_snic_image(png_path, max_image_pixels = 60000)
+  read_snic_image(jpeg_path, max_image_pixels = 240000)
+
+  expect_length(read_defines, 3)
+  expect_named(read_defines[[1]][[1]], "jpeg:size")
+  expect_null(read_defines[[2]][[1]])
+  expect_null(read_defines[[3]][[1]])
+  # With a limit, the coder comes from the header and only frame 0 is read
+  expect_identical(read_specs, c(paste0("jpeg:", jpeg_path, "[0]"),
+                                 paste0("png:", png_path, "[0]"),
+                                 paste0("jpeg:", jpeg_path, "[0]")))
+})
+
+test_that("a JPEG may be 64 times larger than other formats before it is refused", {
+  skip_if_not_installed("magick")
+  jpeg_path <- write_test_image("jpeg", 400, 600)
+  png_path <- write_test_image("png", 400, 600)
+
+  # 240,000 pixels: within 256 times a limit of 1,000 for a JPEG, beyond 4 times for a PNG
+  reduced <- read_snic_image(jpeg_path, max_image_pixels = 1000)
+  reduced_info <- magick::image_info(reduced)
+  expect_lte(reduced_info$width * reduced_info$height, 1000)
+
+  expect_error(read_snic_image(png_path, max_image_pixels = 1000),
+               "image is too large: 400 x 600 pixels")
+})
+
+test_that("an image is decoded up to four times the limit, a JPEG up to 256 times", {
+  skip_if_not_installed("magick")
+  png_path <- write_test_image("png", 300, 200)
+  jpeg_path <- write_test_image("jpeg", 400, 600)
+
+  # 60,000 pixels: four times 15,000, but more than four times 14,999
+  expect_s3_class(read_snic_image(png_path, max_image_pixels = 15000), "magick-image")
+  expect_error(read_snic_image(png_path, max_image_pixels = 14999), "image is too large")
+  # 240,000 pixels: 256 times 937.5, but more than 256 times 937
+  expect_s3_class(read_snic_image(jpeg_path, max_image_pixels = 937.5), "magick-image")
+  expect_error(read_snic_image(jpeg_path, max_image_pixels = 937), "image is too large")
+})
+
+test_that("a limit refuses an oversized image before decoding it", {
+  # The file holds no image data: decoding it would fail with a different error
+  bomb_path <- write_test_bytes(png_header_bytes(20000, 20000), ".png")
+  expect_error(read_snic_image(bomb_path, max_image_pixels = 1e6),
+               "image is too large: 20000 x 20000 pixels")
+})
+
+test_that("a limit refuses a file that is not a PNG, JPEG, GIF or BMP", {
+  skip_if_not_installed("magick")
+  text_path <- write_test_bytes(charToRaw("not an image\n"), ".png")
+
+  expect_error(read_snic_image(text_path, max_image_pixels = 1e6),
+               "must be a PNG, JPEG, GIF or BMP file")
+  # Without a limit, the file goes to magick as before
+  expect_error(read_snic_image(text_path), class = "Magick::ErrorCorruptImage")
+})
+
+test_that("a limit reads the format the header names, whatever the extension", {
+  skip_if_not_installed("magick")
+  png_named_jpg <- write_test_image("png", 30, 20, fileext = ".jpg")
+
+  image <- read_snic_image(png_named_jpg, max_image_pixels = 1e6)
+  expect_identical(magick::image_info(image)$format, "PNG")
+})
+
+test_that("only the first frame of a multi-frame image is read", {
+  skip_if_not_installed("magick")
+  gif_path <- tempfile(fileext = ".gif")
+  magick::image_write(c(magick::image_blank(20, 10, "red"), magick::image_blank(20, 10, "blue")),
+                      gif_path, format = "gif")
+
+  for (pixel_limit in list(NULL, 1e6)) {
+    first_frame <- read_snic_image(gif_path, max_image_pixels = pixel_limit)
+    expect_length(first_frame, 1)
+    first_pixel <- magick::image_data(first_frame, channels = "rgb")[, 1, 1]
+    expect_identical(as.integer(first_pixel), c(255L, 0L, 0L))
+
+    loaded <- load_image_for_snic(gif_path, max_image_pixels = pixel_limit)
+    expect_equal(c(loaded$width, loaded$height), c(20, 10))
+  }
+})
+
+# ============================================================================
+# generate_puzzle() and render_puzzle_svg()
+# ============================================================================
+
+test_that("generate_puzzle reduces a SNIC image to max_image_pixels", {
+  skip_if_not_installed("snic")
+  skip_if_not_installed("magick")
+  skip_if_not_installed("base64enc")
+  jpeg_path <- write_test_image("jpeg", 60, 40, "goldenrod")
+
+  capped <- generate_puzzle(type = "snic", grid = 6, size = c(40, 60), seed = 42,
+                            image_path = jpeg_path, max_image_pixels = 600,
+                            save_files = FALSE)
+  expect_equal(capped$parameters$max_image_pixels, 600)
+  capped_size <- embedded_image_size(capped$svg_content)
+  expect_lte(prod(capped_size), 600)
+
+  uncapped <- generate_puzzle(type = "snic", grid = 6, size = c(40, 60), seed = 42,
+                              image_path = jpeg_path, save_files = FALSE)
+  expect_null(uncapped$parameters$max_image_pixels)
+  expect_equal(unname(embedded_image_size(uncapped$svg_content)), c(60, 40))
+
+  rerendered <- render_puzzle_svg(uncapped, image_path = jpeg_path, max_image_pixels = 600)
+  expect_lte(prod(embedded_image_size(rerendered)), 600)
+
+  # The pieces are cut from the reduced image as well
+  pieces_result <- generate_pieces_internal(type = "snic", seed = 42, grid = 6,
+                                            size = c(40, 60), image_path = jpeg_path,
+                                            max_image_pixels = 600)
+  segmented_pixels <- pieces_result$parameters$image_width * pieces_result$parameters$image_height
+  expect_lte(segmented_pixels, 600)
+})
+
+test_that("generate_puzzle checks max_image_pixels for SNIC puzzles", {
+  skip_if_not_installed("snic")
+  expect_error(
+    generate_puzzle(type = "snic", grid = 6, size = c(40, 60), seed = 42,
+                    max_image_pixels = 0, save_files = FALSE),
+    "max_image_pixels"
+  )
+})
