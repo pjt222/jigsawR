@@ -154,10 +154,13 @@ read from its header before it is decoded: only PNG, JPEG, GIF and BMP
 files are accepted, and an image with more than 16 times the limit is
 refused. A baseline JPEG with a single scan is decoded at a reduced
 scale (down to 1/8 of its width and height), so it may have up to 256
-times the limit. Only the first frame of a multi-frame image is used,
-with or without a limit, and a GIF frame is drawn on the GIF's canvas.
-Set a limit for an image from an untrusted source: without one, the
-whole image is decoded, however large.}
+times the limit. With a limit, a JPEG's IPTC metadata is not read, and
+the memory for a PNG's metadata chunks is bounded. Only the first frame
+of a multi-frame image is used, with or without a limit. A GIF's first
+frame is drawn on a canvas that covers the GIF's logical screen and the
+frame, and the limit applies to that canvas. Set a limit for an image
+from an untrusted source: without one, the whole image, or a GIF's whole
+canvas, is decoded however large.}
 
 \item{output}{DEPRECATED: Use offset parameter instead}
 }

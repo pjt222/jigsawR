@@ -25,13 +25,15 @@
   segmented and before it is embedded in the SVG, and an image with more than
   16 times the limit is refused. A baseline JPEG with a single scan is decoded
   at down to 1/8 of its width and height, so it may have up to 256 times the
-  limit. `render_puzzle_svg()` takes the same argument for the embedded image
-  (#145)
+  limit. With a limit, a JPEG's IPTC metadata is not read, and the memory for a
+  PNG's metadata chunks is bounded. `render_puzzle_svg()` takes the same
+  argument for the embedded image (#145)
 * SNIC puzzles use the first frame of a multi-frame image, such as an animated
-  GIF, and draw a GIF frame that covers only part of the GIF's canvas on that
-  canvas. Before, such images failed with a `dims` error, and
-  `render_puzzle_svg()` embedded a single-frame GIF's frame without its canvas
-  (#145)
+  GIF, a multi-page TIFF or an icon file with several sizes, and draw a GIF's
+  first frame on a canvas that covers both the GIF's logical screen and the
+  frame, as browsers show it. Before, such images failed with a `dims` error,
+  and `render_puzzle_svg()` embedded a single-frame GIF's frame without its
+  canvas. Without a limit, that canvas is allocated however large (#145)
 * The Shiny app states its 5 MB upload limit and the accepted image formats
   next to the upload control, sets `shiny.maxRequestSize` to that limit,
   scales SNIC images with more than 1,000,000 pixels down to that size, and
