@@ -639,6 +639,27 @@ test_that("a limit keeps compressed PNG metadata up to 64 KiB in total", {
   expect_equal(sum(png_chunk_names(filtered) == "iTXt"), 1)
 })
 
+test_that("a compressed PNG chunk left out uses up its size of the budget", {
+  # A colour profile that declares more bytes than it holds, and a text
+  failing_icc <- png_chunk("iCCP", c(charToRaw("icc"), as.raw(c(0, 0)),
+                                     memCompress(c(big_endian_32(201), raw(196)), "gzip")))
+  kept_text <- png_chunk("zTXt", c(charToRaw("key"), as.raw(c(0, 0)), memCompress(charToRaw("value"), "gzip")))
+  icc_size <- length(failing_icc) - 12
+  text_size <- length(kept_text) - 12
+  icc_data <- failing_icc[9:(length(failing_icc) - 4)]
+  checked <- check_png_metadata_chunk("iCCP", icc_data, 65536)
+  expect_false(checked$keep)
+  expect_equal(checked$used, icc_size)
+  # A chunk larger than the budget left is not decompressed and uses up nothing
+  expect_equal(check_png_metadata_chunk("iCCP", icc_data, icc_size - 1)$used, 0)
+  # After the profile is left out, the budget left must still hold the text
+  png_bytes <- png_with_chunks(list(failing_icc, kept_text))
+  filtered <- png_without_unreadable_metadata(png_bytes, compressed_budget = icc_size + text_size - 1)
+  expect_identical(png_chunk_names(filtered), c("IHDR", "IDAT", "IEND"))
+  filtered <- png_without_unreadable_metadata(png_bytes, compressed_budget = icc_size + text_size)
+  expect_identical(png_chunk_names(filtered), c("IHDR", "zTXt", "IDAT", "IEND"))
+})
+
 test_that("raw_profile_is_readable reads the declared length as ImageMagick does", {
   readable <- function(text) raw_profile_is_readable(charToRaw(text))
   expect_true(readable("\nexif\n       8\n4578696600004d4d\n"))

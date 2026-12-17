@@ -340,12 +340,14 @@ raw_profile_is_readable <- function(text_bytes) {
 #'
 #' @param chunk_name "tEXt", "zTXt", "iTXt" or "iCCP"
 #' @param chunk_data The chunk's data, as a raw vector
-#' @param budget_left Compressed bytes that may still be kept
-#' @return NA to leave the chunk out; otherwise the compressed bytes it uses
-#'   up, 0 for a chunk that is not compressed
+#' @param budget_left Compressed bytes that may still be checked and kept
+#' @return A list: `keep`, whether to keep the chunk, and `used`, the
+#'   compressed bytes the chunk uses up, kept or not; 0 for a chunk that is
+#'   not compressed or not checked against the budget
 #' @noRd
 check_png_metadata_chunk <- function(chunk_name, chunk_data, budget_left) {
   n_bytes <- length(chunk_data)
+  verdict <- function(keep, used = 0) list(keep = keep, used = used)
   from <- function(start) if (start <= n_bytes) chunk_data[start:n_bytes] else raw(0)
   before_nul <- function(bytes) {
     nul_at <- grepRaw(as.raw(0), bytes, fixed = TRUE)
@@ -354,48 +356,47 @@ check_png_metadata_chunk <- function(chunk_name, chunk_data, budget_left) {
   inflate <- function(compressed) tryCatch(memDecompress(compressed, "gzip"), error = function(e) NULL)
   # Each of these chunks starts with a keyword of 1 to 79 bytes and a NUL
   keyword_length <- match(as.raw(0), chunk_data[seq_len(min(n_bytes, 80))]) - 1
-  if (is.na(keyword_length) || keyword_length < 1) return(NA)
+  if (is.na(keyword_length) || keyword_length < 1) return(verdict(FALSE))
   raw_profile <- keyword_length >= 17 && identical(chunk_data[1:17], charToRaw("Raw profile type "))
   text_is_readable <- function(text_bytes) !raw_profile || raw_profile_is_readable(before_nul(text_bytes))
 
-  if (chunk_name == "tEXt") {
-    return(if (text_is_readable(from(keyword_length + 2))) 0 else NA)
-  }
+  if (chunk_name == "tEXt") return(verdict(text_is_readable(from(keyword_length + 2))))
   if (chunk_name == "iTXt") {
     # Compression flag and method, then a language tag and a translated
     # keyword, each ended by a NUL, then the text
-    if (n_bytes < keyword_length + 5) return(NA)
+    if (n_bytes < keyword_length + 5) return(verdict(FALSE))
     compressed <- chunk_data[keyword_length + 2] == as.raw(1)
-    if (!compressed && chunk_data[keyword_length + 2] != as.raw(0)) return(NA)
-    if (compressed && chunk_data[keyword_length + 3] != as.raw(0)) return(NA)
+    if (!compressed && chunk_data[keyword_length + 2] != as.raw(0)) return(verdict(FALSE))
+    if (compressed && chunk_data[keyword_length + 3] != as.raw(0)) return(verdict(FALSE))
     after_method <- from(keyword_length + 4)
     first_nul <- grepRaw(as.raw(0), after_method, fixed = TRUE)
-    if (length(first_nul) == 0) return(NA)
+    if (length(first_nul) == 0) return(verdict(FALSE))
     second_nul <- grepRaw(as.raw(0), after_method, offset = first_nul + 1, fixed = TRUE)
-    if (length(second_nul) == 0) return(NA)
+    if (length(second_nul) == 0) return(verdict(FALSE))
     text_bytes <- if (second_nul < length(after_method)) {
       after_method[(second_nul + 1):length(after_method)]
     } else {
       raw(0)
     }
-    if (!compressed) return(if (text_is_readable(text_bytes)) 0 else NA)
-    if (n_bytes > budget_left || length(text_bytes) == 0) return(NA)
-    if (!raw_profile) return(n_bytes)
+    if (!compressed) return(verdict(text_is_readable(text_bytes)))
+    if (n_bytes > budget_left || length(text_bytes) == 0) return(verdict(FALSE))
+    # From here on, the chunk uses up its size of the budget, kept or not
+    if (!raw_profile) return(verdict(TRUE, n_bytes))
     inflated <- inflate(text_bytes)
-    return(if (!is.null(inflated) && text_is_readable(inflated)) n_bytes else NA)
+    return(verdict(!is.null(inflated) && text_is_readable(inflated), n_bytes))
   }
   # zTXt and iCCP: a compression method of 0, then a zlib stream
-  if (n_bytes < keyword_length + 3 || chunk_data[keyword_length + 2] != as.raw(0)) return(NA)
-  if (n_bytes > budget_left) return(NA)
-  if (chunk_name == "zTXt" && !raw_profile) return(n_bytes)
+  if (n_bytes < keyword_length + 3 || chunk_data[keyword_length + 2] != as.raw(0)) return(verdict(FALSE))
+  if (n_bytes > budget_left) return(verdict(FALSE))
+  # From here on, the chunk uses up its size of the budget, kept or not
+  if (chunk_name == "zTXt" && !raw_profile) return(verdict(TRUE, n_bytes))
   inflated <- inflate(from(keyword_length + 3))
-  if (is.null(inflated)) return(NA)
-  if (chunk_name == "zTXt") return(if (text_is_readable(inflated)) n_bytes else NA)
-  # libpng allocates the profile length the profile declares
-  if (length(inflated) < 132) return(NA)
+  if (is.null(inflated)) return(verdict(FALSE, n_bytes))
+  if (chunk_name == "zTXt") return(verdict(text_is_readable(inflated), n_bytes))
+  # The profile must hold the length it declares
+  if (length(inflated) < 132) return(verdict(FALSE, n_bytes))
   declared_length <- sum(as.numeric(inflated[1:4]) * c(16777216, 65536, 256, 1))
-  if (declared_length < 132 || declared_length > length(inflated)) return(NA)
-  n_bytes
+  verdict(declared_length >= 132 && declared_length <= length(inflated), n_bytes)
 }
 
 #' Copy of a PNG's bytes without metadata ImageMagick could expand
@@ -407,7 +408,9 @@ check_png_metadata_chunk <- function(chunk_name, chunk_data, budget_left) {
 #' compressed chunks are kept while their data totals at most
 #' `compressed_budget` bytes; an iCCP chunk only if its profile, decompressed
 #' here, holds the length it declares; a raw profile text only if
-#' raw_profile_is_readable() accepts it. Other chunks are copied unchanged,
+#' raw_profile_is_readable() accepts it. A compressed chunk uses up its size
+#' of the budget once it is checked, kept or not, so that no more than the
+#' budget is decompressed here. Other chunks are copied unchanged,
 #' and so are the bytes after IEND, which libpng does not read. Without IEND,
 #' the copy ends after the last chunk the file holds entirely, so a chunk cut
 #' short by the end of the file is not passed on; ImageMagick fails on such a
@@ -451,16 +454,14 @@ png_without_unreadable_metadata <- function(file_bytes, compressed_budget = 6553
     checked_index <- match(chunk_fields[2], checked_codes)
     if (!is.na(checked_index)) {
       chunks_checked <- chunks_checked + 1
-      used_budget <- NA
+      keep_chunk <- FALSE
       if (chunks_checked <= max_checked_chunks) {
         chunk_data <- if (data_length > 0) file_bytes[(position + 8):(position + 7 + data_length)] else raw(0)
-        used_budget <- check_png_metadata_chunk(names(checked_codes)[checked_index], chunk_data, budget_left)
+        checked <- check_png_metadata_chunk(names(checked_codes)[checked_index], chunk_data, budget_left)
+        budget_left <- budget_left - checked$used
+        keep_chunk <- checked$keep
       }
-      if (is.na(used_budget)) {
-        dropped_ranges[[length(dropped_ranges) + 1]] <- c(position, chunk_last)
-      } else {
-        budget_left <- budget_left - used_budget
-      }
+      if (!keep_chunk) dropped_ranges[[length(dropped_ranges) + 1]] <- c(position, chunk_last)
     }
     if (chunk_fields[2] == end_code) {
       reached_end <- TRUE
