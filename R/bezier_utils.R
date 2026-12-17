@@ -8,50 +8,65 @@
 parse_svg_path <- function(path_string) {
   # Remove extra whitespace and split by commands
   path_string <- gsub("\\s+", " ", trimws(path_string))
-  
+
   # Extract commands and their parameters
   # Commands: M (move), L (line), C (cubic bezier), A (arc), Z (close)
   pattern <- "([MLCAZ])([^MLCAZ]*)"
   matches <- gregexpr(pattern, path_string, perl = TRUE)
-  
-  segments <- list()
-  for (match in regmatches(path_string, matches)[[1]]) {
-    cmd <- substr(match, 1, 1)
-    params <- trimws(substr(match, 2, nchar(match)))
-    
+  commands <- regmatches(path_string, matches)[[1]]
+
+  # Trim and split the parameters of all commands in one vectorised call
+  # each, instead of once per command
+  command_letters <- substr(commands, 1, 1)
+  command_params <- trimws(substr(commands, 2, nchar(commands)))
+  command_tokens <- strsplit(command_params, "[, ]+")
+
+  # One list of segments per command, joined once at the end
+  segments_per_command <- vector("list", length(commands))
+  for (command_index in seq_along(commands)) {
+    cmd <- command_letters[[command_index]]
+
     if (cmd == "M" || cmd == "L") {
-      coords <- as.numeric(strsplit(params, "[, ]+")[[1]])
-      segments[[length(segments) + 1]] <- list(
+      coords <- as.numeric(command_tokens[[command_index]])
+      segments_per_command[[command_index]] <- list(list(
         type = cmd,
         x = coords[1],
         y = coords[2]
-      )
+      ))
     } else if (cmd == "C") {
-      coords <- as.numeric(strsplit(params, "[, ]+")[[1]])
+      coords <- as.numeric(command_tokens[[command_index]])
       # Cubic bezier can have multiple sets of 6 coordinates
-      for (i in seq(1, length(coords), 6)) {
-        segments[[length(segments) + 1]] <- list(
-          type = "C",
-          cp1x = coords[i], cp1y = coords[i+1],
-          cp2x = coords[i+2], cp2y = coords[i+3],
-          x = coords[i+4], y = coords[i+5]
-        )
-      }
+      segments_per_command[[command_index]] <- lapply(
+        seq.int(1, length(coords), 6),
+        function(i) {
+          list(
+            type = "C",
+            cp1x = coords[i], cp1y = coords[i+1],
+            cp2x = coords[i+2], cp2y = coords[i+3],
+            x = coords[i+4], y = coords[i+5]
+          )
+        }
+      )
     } else if (cmd == "A") {
-      coords <- as.numeric(strsplit(params, "[, ]+")[[1]])
-      segments[[length(segments) + 1]] <- list(
+      coords <- as.numeric(command_tokens[[command_index]])
+      segments_per_command[[command_index]] <- list(list(
         type = "A",
         rx = coords[1], ry = coords[2],
         rotation = coords[3],
         large_arc = coords[4],
         sweep = coords[5],
         x = coords[6], y = coords[7]
-      )
+      ))
     } else if (cmd == "Z") {
-      segments[[length(segments) + 1]] <- list(type = "Z")
+      segments_per_command[[command_index]] <- list(list(type = "Z"))
     }
   }
-  
+
+  segments <- unlist(segments_per_command, recursive = FALSE)
+  if (is.null(segments)) {
+    segments <- list()
+  }
+
   return(segments)
 }
 
