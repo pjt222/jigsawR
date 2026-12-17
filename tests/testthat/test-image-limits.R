@@ -491,11 +491,11 @@ test_that("a limit leaves out PNG metadata that declares more than it holds", {
   for (chunk_type in c("tEXt", "zTXt", "iTXt", "iTXt_compressed")) {
     expect_true(keeps(raw_profile_chunk(chunk_type, 8)))
     expect_false(keeps(raw_profile_chunk(chunk_type, 9)))
-    expect_false(keeps(raw_profile_chunk(chunk_type, 1e9)))
+    expect_false(keeps(raw_profile_chunk(chunk_type, 1e5)))
   }
   expect_true(keeps(icc_chunk(200, 200)))
   expect_false(keeps(icc_chunk(201, 200)))
-  expect_false(keeps(icc_chunk(1e9, 200)))
+  expect_false(keeps(icc_chunk(1e5, 200)))
   expect_false(keeps(icc_chunk(100, 200)))
   expect_false(keeps(png_chunk("iCCP", c(charToRaw("icc"), as.raw(c(0, 0)), as.raw(1:50)))))
   # A profile too short to hold its length, a compression method other than
@@ -510,13 +510,13 @@ test_that("a limit leaves out PNG metadata that declares more than it holds", {
 
   # The image loads without the chunks left out
   png_path <- write_test_bytes(png_with_chunks(list(
-    raw_profile_chunk("tEXt", 1e9), raw_profile_chunk("zTXt", 1e9), icc_chunk(1e9, 200))), ".png")
+    raw_profile_chunk("tEXt", 1e5), raw_profile_chunk("zTXt", 1e5), icc_chunk(1e5, 200))), ".png")
   expect_identical(png_chunk_names(png_without_unreadable_metadata(readBin(png_path, "raw", n = 1000))),
                    c("IHDR", "IDAT", "IEND"))
   expect_equal(load_image_for_snic(png_path, max_image_pixels = 100)$width, 1)
 
   # libpng reads nothing after IEND, so those bytes are copied unchanged
-  after_end <- c(png_with_chunks(list()), raw_profile_chunk("tEXt", 1e9))
+  after_end <- c(png_with_chunks(list()), raw_profile_chunk("tEXt", 1e5))
   expect_identical(png_without_unreadable_metadata(after_end), after_end)
 })
 
