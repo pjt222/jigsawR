@@ -18,6 +18,18 @@
   "Download complete" builds the puzzle from the settings of the last Generate,
   as the preview does, instead of from the current grid, size, boundary,
   fusion and type-specific inputs (#145)
+* `generate_puzzle()` has a new argument, `max_image_pixels`, for SNIC puzzles
+  (default `NULL`, no limit). With a limit, the image's format and size are
+  read from its header before it is decoded: only PNG, JPEG, GIF and BMP files
+  are accepted, an image with more pixels is reduced to the limit before it is
+  segmented and before it is embedded in the SVG, and an image that would need
+  more than four times the limit to decode is refused. `render_puzzle_svg()`
+  takes the same argument for the embedded image (#145)
+* SNIC puzzles use the first frame of a multi-frame image, such as an animated
+  GIF. Before, such an image failed with a `dims` error (#145)
+* The Shiny app states its 5 MB upload limit and the accepted image formats
+  next to the upload control, sets `shiny.maxRequestSize` to that limit, and
+  scales SNIC images with more than 1,000,000 pixels down to that size (#145)
 
 # jigsawR 0.4.0
 
