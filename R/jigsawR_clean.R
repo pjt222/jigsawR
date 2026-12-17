@@ -71,8 +71,11 @@
 #'   files are accepted, and an image with more than 16 times the limit is
 #'   refused. A baseline JPEG with a single scan is decoded at a reduced
 #'   scale (down to 1/8 of its width and height), so it may have up to 256
-#'   times the limit. With a limit, a JPEG's IPTC metadata is not read, and
-#'   the memory for a PNG's metadata chunks is bounded. Only the first frame
+#'   times the limit. With a limit, a JPEG's IPTC metadata is not read, and a
+#'   PNG's text and colour profile chunks are checked before it is decoded: a
+#'   chunk that fails a check, compressed chunks beyond 64 KiB in total and
+#'   text chunks after the first 1,000 are left out, and a PNG with more than
+#'   100,000 chunks is refused. Only the first frame
 #'   of a multi-frame image is used, with or without a limit. A GIF's first
 #'   frame is drawn on a canvas that covers the GIF's logical screen and the
 #'   frame, and the limit applies to that canvas. Set a limit for an image
