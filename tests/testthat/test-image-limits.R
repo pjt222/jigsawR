@@ -330,10 +330,14 @@ test_that("a JPEG over the limit is decoded at a reduced scale", {
 
   real_image_read <- magick::image_read
   read_defines <- list()
+  decoded_pixels <- numeric()
   local_mocked_bindings(
     image_read = function(path, ..., defines = NULL) {
       read_defines[[length(read_defines) + 1]] <<- list(defines)
-      real_image_read(path, ..., defines = defines)
+      decoded <- real_image_read(path, ..., defines = defines)
+      decoded_info <- magick::image_info(decoded)
+      decoded_pixels[[length(decoded_pixels) + 1]] <<- decoded_info$width * decoded_info$height
+      decoded
     },
     .package = "magick"
   )
@@ -346,6 +350,8 @@ test_that("a JPEG over the limit is decoded at a reduced scale", {
   expect_named(read_defines[[1]][[1]], "jpeg:size")
   expect_null(read_defines[[2]][[1]])
   expect_null(read_defines[[3]][[1]])
+  # libjpeg decodes the 400 x 600 JPEG at 1/8 scale, within four times the limit
+  expect_equal(decoded_pixels, c(50 * 75, 400 * 600, 400 * 600))
 })
 
 test_that("a limit decodes a temporary copy of the checked bytes, not the caller's path", {
@@ -394,7 +400,7 @@ test_that("a JPEG may be 64 times larger than other formats before it is refused
                "The image has 400 x 600 pixels, more than the 4,000 that can be read with a limit of 1,000")
 })
 
-test_that("an image is decoded up to four times the limit, a JPEG up to 256 times", {
+test_that("an image may have four times the limit, a single-scan baseline JPEG 256 times", {
   skip_if_not_installed("magick")
   png_path <- write_test_image("png", 300, 200)
   jpeg_path <- write_test_image("jpeg", 400, 600)
