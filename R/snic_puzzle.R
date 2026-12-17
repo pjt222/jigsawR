@@ -317,11 +317,13 @@ read_snic_image <- function(image_path, max_image_pixels = NULL) {
 
   file_bytes <- readBin(image_path, "raw", n = file.size(image_path))
   header <- parse_image_header(file_bytes)
+  # The messages name no function: the reader is internal, and the Shiny app
+  # shows only the first line, so that line has to stand on its own
   if (is.null(header)) {
     cli::cli_abort(c(
-      "The image must be a PNG, JPEG, GIF or BMP file.",
-      "i" = "Could not read a PNG, JPEG, GIF or BMP header in {.file {basename(image_path)}}."
-    ))
+      "Could not read the size of the image; it must be a PNG, JPEG, GIF or BMP file.",
+      "i" = "With a pixel limit, the size is read from the header of {.file {basename(image_path)}} before the image is decoded."
+    ), call = NULL)
   }
   header_pixels <- header$width * header$height
   # Nothing is decoded at more than four times the limit. libjpeg decodes a
@@ -332,16 +334,19 @@ read_snic_image <- function(image_path, max_image_pixels = NULL) {
   if (header_pixels > largest_readable) {
     image_width <- format(header$width, scientific = FALSE)
     image_height <- format(header$height, scientific = FALSE)
-    image_kind <- if (header$format == "jpeg" && !isTRUE(header$scaled_decode)) {
-      "JPEG image that is not baseline with a single scan"
-    } else {
-      paste(toupper(header$format), "image")
-    }
     largest_label <- format(largest_readable, big.mark = ",", scientific = FALSE)
+    limit_label <- format(max_image_pixels, big.mark = ",", scientific = FALSE)
+    format_rule <- if (isTRUE(header$scaled_decode)) {
+      "A baseline JPEG image with a single scan may have up to 256 times the limit."
+    } else if (header$format == "jpeg") {
+      "A JPEG image that is not baseline with a single scan may have up to four times the limit."
+    } else {
+      paste("A", toupper(header$format), "image may have up to four times the limit.")
+    }
     cli::cli_abort(c(
-      "The image is too large: {image_width} x {image_height} pixels.",
-      "i" = "A {image_kind} may have at most {largest_label} pixels."
-    ))
+      "The image has {image_width} x {image_height} pixels, more than the {largest_label} that can be read with a limit of {limit_label}.",
+      "i" = format_rule
+    ), call = NULL)
   }
 
   read_defines <- NULL
@@ -361,7 +366,7 @@ read_snic_image <- function(image_path, max_image_pixels = NULL) {
     cli::cli_abort(c(
       "Cannot read a size-limited image through the temporary folder {.path {temp_dir}}.",
       "i" = "The temporary folder must be on a drive letter, not a network path."
-    ))
+    ), call = NULL)
   }
   on.exit(unlink(temp_path), add = TRUE)
   writeBin(file_bytes, temp_path)

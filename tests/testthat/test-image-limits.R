@@ -150,8 +150,9 @@ test_that("a JPEG that cannot be decoded scaled is refused beyond four times the
   for (header_bytes in list(jpeg_header_bytes(0xC2, 64, 64),
                             jpeg_header_bytes(0xC0, 64, 64, scan_components = 1))) {
     jpeg_path <- write_test_bytes(c(header_bytes, as.raw(c(0xFF, 0xD9))), ".jpg")
-    expect_error(read_snic_image(jpeg_path, max_image_pixels = 20),
-                 "A JPEG image that is not baseline with a single scan may have at most 80 pixels")
+    refusal <- expect_error(read_snic_image(jpeg_path, max_image_pixels = 20),
+                            "The image has 64 x 64 pixels, more than the 80 that can be read with a limit of 20")
+    expect_match(conditionMessage(refusal), "JPEG image that is not baseline with a single scan")
   }
 })
 
@@ -390,7 +391,7 @@ test_that("a JPEG may be 64 times larger than other formats before it is refused
   expect_lte(reduced_info$width * reduced_info$height, 1000)
 
   expect_error(read_snic_image(png_path, max_image_pixels = 1000),
-               "image is too large: 400 x 600 pixels")
+               "The image has 400 x 600 pixels, more than the 4,000 that can be read with a limit of 1,000")
 })
 
 test_that("an image is decoded up to four times the limit, a JPEG up to 256 times", {
@@ -400,17 +401,37 @@ test_that("an image is decoded up to four times the limit, a JPEG up to 256 time
 
   # 60,000 pixels: four times 15,000, but more than four times 14,999
   expect_s3_class(read_snic_image(png_path, max_image_pixels = 15000), "magick-image")
-  expect_error(read_snic_image(png_path, max_image_pixels = 14999), "image is too large")
+  expect_error(read_snic_image(png_path, max_image_pixels = 14999),
+               "The image has 300 x 200 pixels, more than the 59,996 that")
   # 240,000 pixels: 256 times 937.5, but more than 256 times 937
   expect_s3_class(read_snic_image(jpeg_path, max_image_pixels = 937.5), "magick-image")
-  expect_error(read_snic_image(jpeg_path, max_image_pixels = 937), "image is too large")
+  refusal <- expect_error(read_snic_image(jpeg_path, max_image_pixels = 937),
+                          "The image has 400 x 600 pixels, more than the 239,872 that")
+  expect_match(conditionMessage(refusal), "baseline JPEG image with a single scan may have up to 256 times")
 })
 
 test_that("a limit refuses an oversized image before decoding it", {
   # The file holds no image data: decoding it would fail with a different error
   bomb_path <- write_test_bytes(png_header_bytes(20000, 20000), ".png")
   expect_error(read_snic_image(bomb_path, max_image_pixels = 1e6),
-               "image is too large: 20000 x 20000 pixels")
+               "The image has 20000 x 20000 pixels, more than the 4,000,000 that can be read with a limit of 1,000,000")
+})
+
+test_that("an image refusal names no function and fits on one short line", {
+  bomb_path <- write_test_bytes(png_header_bytes(20000, 20000), ".png")
+  text_path <- write_test_bytes(charToRaw("not an image\n"), ".png")
+
+  # The Shiny app shows only the first line, cut at 120 characters
+  headlines <- c("20000 x 20000 pixels, more than the 4,000,000 that can be read with a limit of 1,000,000",
+                 "must be a PNG, JPEG, GIF or BMP file")
+  image_paths <- c(bomb_path, text_path)
+  for (case_index in seq_along(image_paths)) {
+    refusal <- expect_error(read_snic_image(image_paths[[case_index]], max_image_pixels = 1e6))
+    expect_null(conditionCall(refusal))
+    expect_match(refusal$message, headlines[[case_index]], fixed = TRUE)
+    expect_false(grepl("\n", refusal$message, fixed = TRUE))
+    expect_lte(nchar(refusal$message), 120)
+  }
 })
 
 test_that("a limit refuses a file that is not a PNG, JPEG, GIF or BMP", {
