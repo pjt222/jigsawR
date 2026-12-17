@@ -35,9 +35,16 @@ parse_svg_path <- function(path_string) {
       ))
     } else if (cmd == "C") {
       coords <- as.numeric(command_tokens[[command_index]])
-      # Cubic bezier can have multiple sets of 6 coordinates
+      # Cubic bezier can have multiple sets of 6 coordinates.
+      # seq.int() is the fast path; a C without coordinates still goes
+      # through seq(), so its error keeps seq()'s call and translated message
+      group_starts <- if (length(coords) > 0) {
+        seq.int(1, length(coords), 6)
+      } else {
+        seq(1, length(coords), 6)
+      }
       segments_per_command[[command_index]] <- lapply(
-        seq.int(1, length(coords), 6),
+        group_starts,
         function(i) {
           list(
             type = "C",
