@@ -535,6 +535,39 @@ test_that("a limit checks at most 1,000 PNG text chunks and reads at most 100,00
   expect_lte(nchar(refusal$message), 120)
 })
 
+test_that("a limit leaves out a colour profile beyond the budget, and the image still loads", {
+  skip_if_not_installed("magick")
+  photo_path <- system.file("extdata", "sample_image.jpg", package = "jigsawR")
+  png_path <- tempfile(fileext = ".png")
+  magick::image_write(magick::image_read(photo_path), png_path, format = "png")
+  png_bytes <- readBin(png_path, "raw", n = file.size(png_path))
+  # The iCCP chunk ImageMagick wrote, with 70,000 bytes that do not compress
+  # added to its profile, whose header gives the profile's size
+  iccp_at <- grepRaw(charToRaw("iCCP"), png_bytes, fixed = TRUE) - 4
+  data_length <- sum(as.numeric(png_bytes[iccp_at:(iccp_at + 3)]) * c(16777216, 65536, 256, 1))
+  chunk_data <- png_bytes[(iccp_at + 8):(iccp_at + 7 + data_length)]
+  keyword_end <- match(as.raw(0), chunk_data)
+  profile <- memDecompress(chunk_data[(keyword_end + 2):length(chunk_data)], "gzip")
+  set.seed(145)
+  profile <- c(profile, as.raw(sample(0:255, 70000, replace = TRUE)))
+  profile[1:4] <- big_endian_32(length(profile))
+  large_iccp <- png_chunk("iCCP", c(chunk_data[seq_len(keyword_end + 1)], memCompress(profile, "gzip")))
+  expect_gt(length(large_iccp) - 12, 65536)
+  large_path <- write_test_bytes(c(png_bytes[seq_len(iccp_at - 1)], large_iccp,
+                                   png_bytes[(iccp_at + 12 + data_length):length(png_bytes)]), ".png")
+
+  embeds_profile <- function(pixel_limit) {
+    data_uri <- encode_image_base64(large_path, pixel_limit)
+    jpeg_bytes <- base64enc::base64decode(sub("^data:image/jpeg;base64,", "", data_uri))
+    length(grepRaw(charToRaw("ICC_PROFILE"), jpeg_bytes, fixed = TRUE)) > 0
+  }
+  expect_true(embeds_profile(NULL))
+  expect_false(embeds_profile(1e6))
+  expect_equal(load_image_for_snic(large_path, max_image_pixels = 1e6)$width, 400)
+  expect_identical(magick::image_data(read_snic_image(large_path, max_image_pixels = 1e6)),
+                   magick::image_data(read_snic_image(large_path, max_image_pixels = NULL)))
+})
+
 test_that("a limit keeps compressed PNG metadata up to 64 KiB in total", {
   set.seed(145)
   # Random letters barely compress, so each chunk keeps about 6,000 bytes
