@@ -33,8 +33,10 @@
   `render_puzzle_svg()` embedded a single-frame GIF's frame without its canvas
   (#145)
 * The Shiny app states its 5 MB upload limit and the accepted image formats
-  next to the upload control, sets `shiny.maxRequestSize` to that limit, and
-  scales SNIC images with more than 1,000,000 pixels down to that size (#145)
+  next to the upload control, sets `shiny.maxRequestSize` to that limit,
+  scales SNIC images with more than 1,000,000 pixels down to that size, and
+  refuses images with more than 4,000,000 pixels unless they are single-scan
+  baseline JPEGs (#145)
 
 # jigsawR 0.4.0
 

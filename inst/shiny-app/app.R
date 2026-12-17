@@ -501,7 +501,9 @@ ui <- page_fluid(
                     "PNG, JPEG, GIF or BMP, up to ", snic_max_upload_mb, " MB. ",
                     "Images with more than ",
                     format(snic_max_image_pixels, big.mark = ",", scientific = FALSE),
-                    " pixels are scaled down."
+                    " pixels are scaled down; images with more than ",
+                    format(4 * snic_max_image_pixels, big.mark = ",", scientific = FALSE),
+                    " pixels are refused, unless they are single-scan baseline JPEGs."
                   )
                 ),
 
