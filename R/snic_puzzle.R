@@ -52,13 +52,19 @@ check_max_image_pixels <- function(max_image_pixels, call = parent.frame()) {
   invisible(NULL)
 }
 
-#' Read an image's format and pixel size from its header
+#' Whether magick reads a file at this path after a format prefix
 #'
-#' @param image_path Path to the image file
-#' @return See parse_image_header()
+#' magick passes a file name that follows a prefix such as "png:" through
+#' normalizePath(), which on Windows turns a network path into a wrong local
+#' path. A path on a drive letter, or any path on another system, is read as
+#' given.
+#'
+#' @param temp_path Path of the file
+#' @param os_type Operating system type, as in .Platform$OS.type
+#' @return TRUE or FALSE
 #' @noRd
-read_image_header <- function(image_path) {
-  parse_image_header(readBin(image_path, "raw", n = file.size(image_path)))
+temp_path_is_readable_by_magick <- function(temp_path, os_type = .Platform$OS.type) {
+  os_type != "windows" || grepl("^[A-Za-z]:", temp_path)
 }
 
 #' Parse an image's format and pixel size from its leading bytes
@@ -361,7 +367,7 @@ read_snic_image <- function(image_path, max_image_pixels = NULL) {
   # makes it use the coder the header matched, and [0] reads only the first
   # frame.
   temp_path <- tempfile(fileext = paste0(".", header$format))
-  if (.Platform$OS.type == "windows" && !grepl("^[A-Za-z]:", temp_path)) {
+  if (!temp_path_is_readable_by_magick(temp_path)) {
     temp_dir <- tempdir()
     cli::cli_abort(c(
       "Cannot read a size-limited image through the temporary folder {.path {temp_dir}}.",

@@ -5,6 +5,10 @@
 # Helpers
 # ============================================================================
 
+read_image_header <- function(image_path) {
+  parse_image_header(readBin(image_path, "raw", n = file.size(image_path)))
+}
+
 write_test_bytes <- function(bytes, fileext) {
   file_path <- tempfile(fileext = fileext)
   writeBin(bytes, file_path)
@@ -414,6 +418,19 @@ test_that("an image may have four times the limit, a single-scan baseline JPEG 2
   refusal <- expect_error(read_snic_image(jpeg_path, max_image_pixels = 937),
                           "The image has 400 x 600 pixels, more than the 239,872 that")
   expect_match(conditionMessage(refusal), "baseline JPEG image with a single scan may have up to 256 times")
+})
+
+test_that("a size-limited image is read only through a temporary path magick reads as given", {
+  skip_if_not_installed("magick")
+  expect_true(temp_path_is_readable_by_magick("C:/Users/me/AppData/Local/Temp/RtmpX/file.png", "windows"))
+  expect_false(temp_path_is_readable_by_magick("//wsl.localhost/Ubuntu/tmp/RtmpX/file.png", "windows"))
+  expect_false(temp_path_is_readable_by_magick("\\\\server\\share\\file.png", "windows"))
+  expect_true(temp_path_is_readable_by_magick("/tmp/RtmpX/file.png", "unix"))
+
+  png_path <- write_test_image("png", 30, 20)
+  local_mocked_bindings(temp_path_is_readable_by_magick = function(...) FALSE)
+  expect_error(read_snic_image(png_path, max_image_pixels = 1e6),
+               "Cannot read a size-limited image through the temporary folder")
 })
 
 test_that("a limit refuses an oversized image before decoding it", {
