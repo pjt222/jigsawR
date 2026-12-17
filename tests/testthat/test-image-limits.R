@@ -335,6 +335,11 @@ test_that("generate_puzzle reduces a SNIC image to max_image_pixels", {
 
   rerendered <- render_puzzle_svg(uncapped, image_path = jpeg_path, max_image_pixels = 600)
   expect_lte(prod(embedded_image_size(rerendered)), 600)
+  render_error <- expect_error(
+    render_puzzle_svg(uncapped, image_path = jpeg_path, max_image_pixels = 0),
+    "max_image_pixels"
+  )
+  expect_identical(as.character(conditionCall(render_error)[[1]]), "render_puzzle_svg")
 
   # The pieces are cut from the reduced image as well
   pieces_result <- generate_pieces_internal(type = "snic", seed = 42, grid = 6,

@@ -191,6 +191,7 @@ render_puzzle_svg <- function(positioned, fill = "none", fills = NULL,
 
   # Image fill rendering for SNIC puzzles
   if (!is.null(image_path) && puzzle_type == "snic" && file.exists(image_path)) {
+    check_max_image_pixels(max_image_pixels)
     image_data_uri <- encode_image_base64(image_path, max_image_pixels)
     # Get image dimensions from parameters
     img_w <- positioned$parameters$image_width
