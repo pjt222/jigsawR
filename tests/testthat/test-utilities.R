@@ -124,8 +124,10 @@ test_that("parse_svg_path keeps its segment structure and edge cases", {
   expect_identical(parse_svg_path(""), list())
   expect_identical(parse_svg_path("Z"), list(list(type = "Z")))
 
-  # A cubic command without coordinates is an error
+  # A cubic command without coordinates is an error, raised by seq()
   expect_error(parse_svg_path("M 0 0 C"), "wrong sign")
+  empty_cubic_error <- tryCatch(parse_svg_path("M 0 0 C"), error = identity)
+  expect_identical(deparse(conditionCall(empty_cubic_error)[[1]]), "seq.default")
 })
 
 test_that("reverse_path_segments reverses path direction", {
