@@ -203,7 +203,9 @@ test_that("read_image_header covers the first GIF frame beyond the logical scree
     little_endian_16(100), little_endian_16(3), as.raw(0)
   )
   header <- read_image_header(write_test_bytes(gif_bytes, ".gif"))
-  expect_identical(header, list(format = "gif", width = 105, height = 10))
+  expect_identical(header, list(format = "gif", width = 105, height = 10,
+                               screen = c(width = 10, height = 10),
+                               frame = c(left = 5, top = 0, width = 100, height = 3)))
 })
 
 test_that("a GIF extension ImageMagick could read differently makes the header unreadable", {
@@ -215,7 +217,9 @@ test_that("a GIF extension ImageMagick could read differently makes the header u
   gif_with <- function(extension) c(screen, extension, frame)
 
   expect_identical(parse_image_header(gif_with(as.raw(c(0x21, 0xF9, 4, 0, 0, 0, 0, 0)))),
-                   list(format = "gif", width = 10, height = 10))
+                   list(format = "gif", width = 10, height = 10,
+                        screen = c(width = 10, height = 10),
+                        frame = c(left = 0, top = 0, width = 10, height = 10)))
   # An application extension whose first sub-block is empty: ImageMagick
   # reads on past its end, so the frame header after it may not be the one
   # ImageMagick decodes
@@ -612,6 +616,65 @@ test_that("a GIF frame smaller than its canvas is read on its canvas", {
       expect_equal(unname(embedded), c(40, 30))
     }
   }
+})
+
+test_that("a GIF frame beyond the logical screen enlarges the canvas to contain it", {
+  skip_if_not_installed("magick")
+  # Frames red on the left half and blue on the right, so placement shows
+  two_colour <- function(width, height) {
+    magick::image_append(c(magick::image_blank(width / 2, height, "red"),
+                           magick::image_blank(width / 2, height, "blue")))
+  }
+  write_gif <- function(frames, screen = NULL) {
+    gif_path <- tempfile(fileext = ".gif")
+    magick::image_write(frames, gif_path, format = "gif")
+    if (!is.null(screen)) {
+      # magick writes a screen that contains the frame; shrink it afterwards
+      gif_bytes <- readBin(gif_path, "raw", n = file.size(gif_path))
+      gif_bytes[7:10] <- c(little_endian_16(screen[[1]]), little_endian_16(screen[[2]]))
+      writeBin(gif_bytes, gif_path)
+    }
+    gif_path
+  }
+  pixel_at <- function(img, x, y) {
+    as.integer(magick::image_data(img, channels = "rgb")[, x + 1, y + 1])
+  }
+  cases <- list(
+    list(path = write_gif(two_colour(100, 30), screen = c(40, 30)),
+         canvas = c(100, 30), frame = c(0, 0, 100, 30)),
+    list(path = write_gif(c(two_colour(100, 30), magick::image_blank(100, 30, "green")), screen = c(40, 30)),
+         canvas = c(100, 30), frame = c(0, 0, 100, 30)),
+    list(path = write_gif(magick::image_page(two_colour(10, 10), "40x30+35+25")),
+         canvas = c(45, 35), frame = c(35, 25, 10, 10))
+  )
+  for (gif_case in cases) {
+    frame <- gif_case$frame
+    for (pixel_limit in list(NULL, 1e6)) {
+      img <- read_snic_image(gif_case$path, max_image_pixels = pixel_limit)
+      info <- magick::image_info(img)
+      expect_equal(c(info$width, info$height), gif_case$canvas)
+      expect_identical(pixel_at(img, frame[1], frame[2]), c(255L, 0L, 0L))
+      expect_identical(pixel_at(img, frame[1] + frame[3] - 1, frame[2] + frame[4] - 1), c(0L, 0L, 255L))
+      embedded <- embedded_image_size(paste0('<image href="', encode_image_base64(gif_case$path, pixel_limit), '"/>'))
+      expect_equal(unname(embedded), gif_case$canvas)
+    }
+  }
+
+  # A frame that covers its screen exactly is used without drawing it again
+  real_image_coalesce <- magick::image_coalesce
+  coalesced <- 0L
+  local_mocked_bindings(
+    image_coalesce = function(...) {
+      coalesced <<- coalesced + 1L
+      real_image_coalesce(...)
+    },
+    .package = "magick"
+  )
+  plain_path <- write_gif(two_colour(40, 30))
+  for (pixel_limit in list(NULL, 1e6)) read_snic_image(plain_path, max_image_pixels = pixel_limit)
+  expect_identical(coalesced, 0L)
+  read_snic_image(cases[[3]]$path, max_image_pixels = 1e6)
+  expect_identical(coalesced, 1L)
 })
 
 # ============================================================================

@@ -75,9 +75,11 @@ temp_path_is_readable_by_magick <- function(temp_path, os_type = .Platform$OS.ty
 #'
 #' @param file_bytes The file's bytes, as a raw vector
 #' @return List with format ("png", "jpeg", "gif" or "bmp"), width and
-#'   height, and for a JPEG scaled_decode, TRUE when libjpeg can decode it at
-#'   a reduced scale without keeping the whole image; or NULL when the bytes
-#'   are not one of these formats or the header cannot be read
+#'   height, for a JPEG scaled_decode, TRUE when libjpeg can decode it at a
+#'   reduced scale without keeping the whole image, and for a GIF screen
+#'   (width, height) and frame (left, top, width, height) of the first frame;
+#'   or NULL when the bytes are not one of these formats or the header
+#'   cannot be read
 #' @noRd
 parse_image_header <- function(file_bytes) {
   n_bytes <- length(file_bytes)
@@ -142,11 +144,16 @@ parse_image_header <- function(file_bytes) {
         frame_top <- read_uint(position + 3, 2, "little")
         frame_width <- read_uint(position + 5, 2, "little")
         frame_height <- read_uint(position + 7, 2, "little")
-        return(header_of(
+        gif_header <- header_of(
           "gif",
           max(screen_width, frame_left + frame_width),
           max(screen_height, frame_top + frame_height)
-        ))
+        )
+        if (is.null(gif_header)) return(NULL)
+        gif_header$screen <- c(width = screen_width, height = screen_height)
+        gif_header$frame <- c(left = frame_left, top = frame_top,
+                              width = frame_width, height = frame_height)
+        return(gif_header)
       }
       if (block_type != as.raw(0x21)) return(NULL)
       # Extension: introducer, label, then data sub-blocks up to a zero size.
@@ -284,26 +291,38 @@ fit_pixel_budget <- function(width, height, max_pixels) {
   list(width = fitted_width, height = fitted_height)
 }
 
-#' First frame of an image, a GIF frame drawn on the GIF's canvas
+#' First frame of an image, a GIF frame drawn on a canvas that contains it
 #'
-#' A GIF frame may cover only part of the GIF's canvas. magick then reports
-#' the frame's size but returns pixel data for the whole canvas, so the frame
-#' is drawn on its canvas. magick already does this for every frame of a GIF
-#' with more than one frame.
+#' A GIF frame may cover only part of the GIF's logical screen, or reach
+#' beyond it. magick then reports the frame's size but returns pixel data for
+#' the screen, so the frame is drawn on a canvas. As in current browsers, the
+#' canvas covers both the logical screen and the first frame, with the frame
+#' at its offset. A frame that covers the screen exactly is used as it is.
 #'
-#' @param img A magick image
+#' @param img A magick image, with its frames as read (not coalesced)
+#' @param header The GIF's header from parse_image_header(), or NULL; without
+#'   one, the frame is drawn on the logical screen only
 #' @return A magick image with one frame
 #' @noRd
-first_frame_on_canvas <- function(img) {
+first_frame_on_canvas <- function(img, header = NULL) {
   if (length(img) > 1) img <- img[1]
-  if (identical(magick::image_info(img)$format, "GIF")) img <- magick::image_coalesce(img)
-  img
+  if (!identical(magick::image_info(img)$format, "GIF")) return(img)
+  if (is.null(header) || !identical(header$format, "gif")) return(magick::image_coalesce(img))
+  canvas <- c(width = header$width, height = header$height)
+  covers_screen <- all(header$screen == canvas) &&
+    all(header$frame == c(left = 0, top = 0, canvas))
+  if (covers_screen) return(img)
+  frame <- header$frame
+  img <- magick::image_page(img, sprintf("%.0fx%.0f+%.0f+%.0f", canvas[["width"]], canvas[["height"]],
+                                         frame[["left"]], frame[["top"]]))
+  magick::image_coalesce(img)
 }
 
 #' Read the image of a SNIC puzzle
 #'
-#' Reads the first frame of an image with magick; a GIF frame is drawn on
-#' the GIF's canvas. With a pixel limit, the format and size are read from
+#' Reads the first frame of an image with magick; a GIF frame is drawn on a
+#' canvas that covers the GIF's logical screen and the frame. With a pixel
+#' limit, the format and size are read from
 #' the file's header before anything is decoded, and the image is reduced to
 #' the limit.
 #'
@@ -318,7 +337,13 @@ first_frame_on_canvas <- function(img) {
 read_snic_image <- function(image_path, max_image_pixels = NULL) {
   check_max_image_pixels(max_image_pixels)
   if (is.null(max_image_pixels)) {
-    return(first_frame_on_canvas(magick::image_read(image_path)))
+    img <- magick::image_read(image_path, coalesce = FALSE)
+    gif_header <- NULL
+    if (identical(magick::image_info(img[1])$format, "GIF") && file.exists(image_path)) {
+      # A GIF the header walk cannot read is drawn on its logical screen only
+      gif_header <- parse_image_header(readBin(image_path, "raw", n = file.size(image_path)))
+    }
+    return(first_frame_on_canvas(img, gif_header))
   }
 
   file_bytes <- readBin(image_path, "raw", n = file.size(image_path))
@@ -392,7 +417,7 @@ read_snic_image <- function(image_path, max_image_pixels = NULL) {
   img <- first_frame_on_canvas(magick::image_read(
     paste0(header$format, ":", temp_path, "[0]"),
     defines = read_defines
-  ))
+  ), header)
 
   info <- magick::image_info(img)
   if (info$width * info$height > max_image_pixels) {
