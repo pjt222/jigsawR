@@ -427,24 +427,31 @@ find_edge_for_segment <- function(edge_map, cell_id, v1, v2, adjacency) {
   # Returns list(path, neighbor_id) for edge-level fusion support
   tolerance <- 1e-4
 
-  for (i in seq_len(nrow(adjacency))) {
-    row <- adjacency[i, ]
+  # Read the columns once instead of copying a data-frame row per edge.
+  # Only rows that involve this cell can match; which() keeps them in row
+  # order, so the first match and the row index i are the same as before.
+  cell_a <- adjacency$cell_a
+  cell_b <- adjacency$cell_b
+  candidate_rows <- which(cell_a == cell_id | cell_b == cell_id)
+  if (length(candidate_rows) == 0) {
+    return(NULL)
+  }
+  edge_v1_x <- adjacency$v1_x
+  edge_v1_y <- adjacency$v1_y
+  edge_v2_x <- adjacency$v2_x
+  edge_v2_y <- adjacency$v2_y
 
-    # Check if this adjacency row involves our cell
-    if (row$cell_a != cell_id && row$cell_b != cell_id) {
-      next
-    }
-
+  for (i in candidate_rows) {
     # Check if vertices match (in either direction)
-    edge_v1 <- c(row$v1_x, row$v1_y)
-    edge_v2 <- c(row$v2_x, row$v2_y)
+    edge_v1 <- c(edge_v1_x[i], edge_v1_y[i])
+    edge_v2 <- c(edge_v2_x[i], edge_v2_y[i])
 
     dist_forward <- sqrt(sum((v1 - edge_v1)^2)) + sqrt(sum((v2 - edge_v2)^2))
     dist_reverse <- sqrt(sum((v1 - edge_v2)^2)) + sqrt(sum((v2 - edge_v1)^2))
 
     if (dist_forward < tolerance || dist_reverse < tolerance) {
       # Found matching edge
-      other_cell <- if (row$cell_a == cell_id) row$cell_b else row$cell_a
+      other_cell <- if (cell_a[i] == cell_id) cell_b[i] else cell_a[i]
 
       # Get edge key
       if (other_cell < 0) {

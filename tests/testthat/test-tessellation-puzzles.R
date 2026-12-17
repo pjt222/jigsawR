@@ -721,3 +721,51 @@ test_that("tessellation puzzles support labels", {
 
   expect_match(result$svg_content, "<text")
 })
+
+test_that("find_edge_for_segment keeps row order, row index and directions", {
+  adjacency <- data.frame(
+    cell_a = c(2L, 1L, 1L, 1L, 5L, 1L, 4L),
+    cell_b = c(3L, 2L, -1L, 3L, 1L, 2L, 1L),
+    v1_x = c(0, 0, 10, 0, 5, 5, 20),
+    v1_y = c(0, 0, 0, 0, 5, 5, 0),
+    v2_x = c(1, 10, 10, 10, 6, 6, 30),
+    v2_y = c(1, 0, 10, 0, 6, 6, 0)
+  )
+  edge_map <- list(
+    "E1-2" = list(forward = "F12", reverse = "R12"),
+    "E1-3" = list(forward = "F13", reverse = "R13"),
+    "E1-4" = list(forward = "F14", reverse = "R14"),
+    "E1-boundary-3" = list(forward = "FB3", reverse = "RB3")
+  )
+
+  # Rows 2 (cells 1, 2) and 4 (cells 1, 3) both match this segment; row 2 wins
+  expect_equal(
+    find_edge_for_segment(edge_map, 1L, c(0, 0), c(10, 0), adjacency),
+    list(path = "F12", neighbor_id = 2L)
+  )
+  # The same segment traversed the other way gets the reverse path
+  expect_equal(
+    find_edge_for_segment(edge_map, 1L, c(10, 0), c(0, 0), adjacency),
+    list(path = "R12", neighbor_id = 2L)
+  )
+  # A boundary edge's key carries its row index in the full table (3), not
+  # its position among the rows that involve cell 1 (2)
+  expect_equal(
+    find_edge_for_segment(edge_map, 1L, c(10, 0), c(10, 10), adjacency),
+    list(path = "FB3", neighbor_id = -1L)
+  )
+  # Cell 1 found in cell_b: the neighbour is taken from cell_a
+  expect_equal(
+    find_edge_for_segment(edge_map, 1L, c(20, 0), c(30, 0), adjacency),
+    list(path = "F14", neighbor_id = 4L)
+  )
+  # Row 5 matches first but has no edge in the map: NULL, although row 6
+  # matches the same segment and has one
+  expect_null(find_edge_for_segment(edge_map, 1L, c(5, 5), c(6, 6), adjacency))
+  # Row 1 has this segment but does not involve cell 1
+  expect_null(find_edge_for_segment(edge_map, 1L, c(0, 0), c(1, 1), adjacency))
+  # A segment the cell does not have, and a cell with no rows, give NULL
+  expect_null(find_edge_for_segment(edge_map, 1L, c(0, 0), c(0, 10), adjacency))
+  expect_null(find_edge_for_segment(edge_map, 9L, c(0, 0), c(10, 0), adjacency))
+  expect_null(find_edge_for_segment(edge_map, 1L, c(0, 0), c(10, 0), adjacency[0, ]))
+})
