@@ -351,11 +351,42 @@ test_that("a JPEG over the limit is decoded at a reduced scale", {
   read_snic_image(jpeg_path, max_image_pixels = 240000)
 
   expect_length(read_defines, 3)
-  expect_named(read_defines[[1]][[1]], "jpeg:size")
+  expect_named(read_defines[[1]][[1]], c("profile:skip", "jpeg:size"))
   expect_null(read_defines[[2]][[1]])
-  expect_null(read_defines[[3]][[1]])
+  expect_identical(read_defines[[3]][[1]], c("profile:skip" = "IPTC"))
   # libjpeg decodes the 400 x 600 JPEG at 1/8 scale, within four times the limit
   expect_equal(decoded_pixels, c(50 * 75, 400 * 600, 400 * 600))
+})
+
+test_that("a limit reads a JPEG's APP13 segment by its length, as the header walk does", {
+  skip_if_not_installed("magick")
+  real_jpeg_path <- write_test_image("jpeg", 64, 48)
+  real_jpeg <- readBin(real_jpeg_path, "raw", n = file.size(real_jpeg_path))
+  # What the header walk reads after the APP13 segment: a 10 x 10 frame and its scan
+  hidden_frame <- jpeg_header_bytes(0xC0, 10, 10, components = 1)[-(1:2)]
+  # ImageMagick's IPTC reader stops after 10 bytes of these segments; a
+  # comment starting there would hide the frame above from libjpeg
+  for (segment_lead in list(charToRaw("ABCDEFGHIJ"), charToRaw("Photoshop "))) {
+    tail_padding <- if (identical(segment_lead, charToRaw("Photoshop "))) raw(7) else raw(1)
+    comment_length <- length(tail_padding) + length(hidden_frame) + 2
+    app13_data <- c(segment_lead, as.raw(c(0xFF, 0xFE)), big_endian_16(comment_length), tail_padding)
+    crafted <- c(real_jpeg[1:2], as.raw(c(0xFF, 0xED)), big_endian_16(length(app13_data) + 2),
+                 app13_data, hidden_frame, real_jpeg[-(1:2)])
+    crafted_path <- write_test_bytes(crafted, ".jpg")
+    expect_equal(read_image_header(crafted_path)[c("width", "height")], list(width = 10, height = 10))
+    # libjpeg reads the hidden frame too, which has no quantization table
+    expect_error(read_snic_image(crafted_path, max_image_pixels = 100))
+  }
+
+  # An IPTC record in a Photoshop resource still decodes
+  iptc_record <- as.raw(c(0x1C, 0x02, 0x00, 0x00, 0x02, 0x00, 0x04))
+  resource <- c(charToRaw("8BIM"), as.raw(c(0x04, 0x04, 0, 0)), big_endian_32(length(iptc_record)),
+                iptc_record, as.raw(0))
+  app13_data <- c(charToRaw("Photoshop 3.0"), as.raw(0), resource)
+  with_iptc <- c(real_jpeg[1:2], as.raw(c(0xFF, 0xED)), big_endian_16(length(app13_data) + 2),
+                 app13_data, real_jpeg[-(1:2)])
+  decoded <- read_snic_image(write_test_bytes(with_iptc, ".jpg"), max_image_pixels = 1e4)
+  expect_equal(unlist(magick::image_info(decoded)[c("width", "height")]), c(width = 64, height = 48))
 })
 
 test_that("a limit decodes a temporary copy of the checked bytes, not the caller's path", {

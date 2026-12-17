@@ -356,10 +356,17 @@ read_snic_image <- function(image_path, max_image_pixels = NULL) {
   }
 
   read_defines <- NULL
+  if (header$format == "jpeg") {
+    # ImageMagick reads APP13 segments with its own IPTC reader, which can
+    # stop before the end of a segment, and libjpeg then looks for the next
+    # marker inside bytes the header walk skipped. Without that reader,
+    # libjpeg skips each segment by its length, as the walk does
+    read_defines <- c("profile:skip" = "IPTC")
+  }
   if (header$format == "jpeg" && header_pixels > max_image_pixels) {
     # Ask libjpeg for the smallest scale that still covers the budget
     jpeg_target <- fit_pixel_budget(header$width, header$height, max_image_pixels)
-    read_defines <- c("jpeg:size" = sprintf("%.0fx%.0f", jpeg_target$width, jpeg_target$height))
+    read_defines <- c(read_defines, "jpeg:size" = sprintf("%.0fx%.0f", jpeg_target$width, jpeg_target$height))
   }
   # ImageMagick decodes a temporary copy of the bytes the header was read
   # from, so the caller's path never reaches its file name parsing (magick
