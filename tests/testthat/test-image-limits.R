@@ -246,6 +246,11 @@ test_that("a GIF extension ImageMagick could read differently makes the header u
   expect_null(parse_image_header(gif_with(as.raw(c(0x21, 0xFF, 10, raw(10), 0)))))
   expect_null(parse_image_header(gif_with(as.raw(c(0x21, 0xFE, 0)))))
   expect_null(parse_image_header(gif_with(as.raw(c(0x21, 0x02, 1, 0, 0)))))
+  # A screen and a first frame without pixels
+  zero_size <- c(charToRaw("GIF89a"), little_endian_16(0), little_endian_16(0), as.raw(c(0, 0, 0)),
+                 as.raw(0x2C), little_endian_16(0), little_endian_16(0),
+                 little_endian_16(0), little_endian_16(0), as.raw(0))
+  expect_null(parse_image_header(zero_size))
 })
 
 test_that("read_image_header reads both BMP header layouts", {
