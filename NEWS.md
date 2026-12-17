@@ -28,7 +28,10 @@
   up to 256 times the limit. `render_puzzle_svg()`
   takes the same argument for the embedded image (#145)
 * SNIC puzzles use the first frame of a multi-frame image, such as an animated
-  GIF. Before, such an image failed with a `dims` error (#145)
+  GIF, and draw a GIF frame that covers only part of the GIF's canvas on that
+  canvas. Before, such images failed with a `dims` error, and
+  `render_puzzle_svg()` embedded a single-frame GIF's frame without its canvas
+  (#145)
 * The Shiny app states its 5 MB upload limit and the accepted image formats
   next to the upload control, sets `shiny.maxRequestSize` to that limit, and
   scales SNIC images with more than 1,000,000 pixels down to that size (#145)

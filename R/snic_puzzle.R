@@ -278,11 +278,28 @@ fit_pixel_budget <- function(width, height, max_pixels) {
   list(width = fitted_width, height = fitted_height)
 }
 
+#' First frame of an image, a GIF frame drawn on the GIF's canvas
+#'
+#' A GIF frame may cover only part of the GIF's canvas. magick then reports
+#' the frame's size but returns pixel data for the whole canvas, so the frame
+#' is drawn on its canvas. magick already does this for every frame of a GIF
+#' with more than one frame.
+#'
+#' @param img A magick image
+#' @return A magick image with one frame
+#' @noRd
+first_frame_on_canvas <- function(img) {
+  if (length(img) > 1) img <- img[1]
+  if (identical(magick::image_info(img)$format, "GIF")) img <- magick::image_coalesce(img)
+  img
+}
+
 #' Read the image of a SNIC puzzle
 #'
-#' Reads the first frame of an image with magick. With a pixel limit, the
-#' format and size are read from the file's header before anything is
-#' decoded, and the image is reduced to the limit.
+#' Reads the first frame of an image with magick; a GIF frame is drawn on
+#' the GIF's canvas. With a pixel limit, the format and size are read from
+#' the file's header before anything is decoded, and the image is reduced to
+#' the limit.
 #'
 #' @param image_path Path to the image file
 #' @param max_image_pixels NULL for no limit, or the largest number of pixels
@@ -295,9 +312,7 @@ fit_pixel_budget <- function(width, height, max_pixels) {
 read_snic_image <- function(image_path, max_image_pixels = NULL) {
   check_max_image_pixels(max_image_pixels)
   if (is.null(max_image_pixels)) {
-    img <- magick::image_read(image_path)
-    if (length(img) > 1) img <- img[1]
-    return(img)
+    return(first_frame_on_canvas(magick::image_read(image_path)))
   }
 
   file_bytes <- readBin(image_path, "raw", n = file.size(image_path))
@@ -350,9 +365,10 @@ read_snic_image <- function(image_path, max_image_pixels = NULL) {
   }
   on.exit(unlink(temp_path), add = TRUE)
   writeBin(file_bytes, temp_path)
-  img <- magick::image_read(paste0(header$format, ":", temp_path, "[0]"),
-                            defines = read_defines)
-  if (length(img) > 1) img <- img[1]
+  img <- first_frame_on_canvas(magick::image_read(
+    paste0(header$format, ":", temp_path, "[0]"),
+    defines = read_defines
+  ))
 
   info <- magick::image_info(img)
   if (info$width * info$height > max_image_pixels) {

@@ -72,7 +72,8 @@
 #'   reduced scale (down to 1/8 of its width and height, so it may have up to
 #'   256 times the limit), and an image that would still need more than four
 #'   times the limit to decode is refused. Only the first frame of a
-#'   multi-frame image is used, with or without a limit.
+#'   multi-frame image is used, with or without a limit, and a GIF frame is
+#'   drawn on the GIF's canvas.
 #' @param output DEPRECATED: Use offset parameter instead
 #' @return List with svg_content, pieces, canvas_size, parameters, and fusion_data (if applicable)
 #'

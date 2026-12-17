@@ -462,6 +462,26 @@ test_that("only the first frame of a multi-frame image is read", {
   }
 })
 
+test_that("a GIF frame smaller than its canvas is read on its canvas", {
+  skip_if_not_installed("magick")
+  offset_frame <- magick::image_page(magick::image_blank(10, 10, "red"), "40x30+5+5")
+  full_frame <- magick::image_page(magick::image_blank(40, 30, "blue"), "40x30+0+0")
+  single_path <- tempfile(fileext = ".gif")
+  multi_path <- tempfile(fileext = ".gif")
+  magick::image_write(offset_frame, single_path, format = "gif")
+  magick::image_write(c(offset_frame, full_frame), multi_path, format = "gif")
+
+  for (gif_path in c(single_path, multi_path)) {
+    for (pixel_limit in list(NULL, 1e6)) {
+      loaded <- load_image_for_snic(gif_path, max_image_pixels = pixel_limit)
+      expect_equal(c(loaded$width, loaded$height), c(40, 30))
+      expect_equal(dim(loaded$array), c(30, 40, 3))
+      embedded <- embedded_image_size(paste0('<image href="', encode_image_base64(gif_path, pixel_limit), '"/>'))
+      expect_equal(unname(embedded), c(40, 30))
+    }
+  }
+})
+
 # ============================================================================
 # generate_puzzle() and render_puzzle_svg()
 # ============================================================================
