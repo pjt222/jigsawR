@@ -127,6 +127,31 @@ test_that("read_image_header reads both BMP header layouts", {
                    list(format = "bmp", width = 640, height = 480))
 })
 
+test_that("a BMP with an embedded JPEG or PNG, or an unknown header, makes the header unreadable", {
+  skip_if_not_installed("magick")
+  # A 10 x 10 header in front of an embedded 300 x 200 image: ImageMagick
+  # decodes the embedded image at its own size
+  bmp_with <- function(compression, dib_size = 40, pixel_data = raw(0)) {
+    info_header <- c(little_endian_32(dib_size), little_endian_32(10), little_endian_32(10),
+                     little_endian_16(1), little_endian_16(24), little_endian_32(compression),
+                     little_endian_32(length(pixel_data)), raw(dib_size - 24))
+    pixel_offset <- 14 + dib_size
+    c(charToRaw("BM"), little_endian_32(pixel_offset + length(pixel_data)), raw(4),
+      little_endian_32(pixel_offset), info_header, pixel_data)
+  }
+  for (embedded_format in c("jpeg", "png")) {
+    compression <- if (embedded_format == "jpeg") 4 else 5
+    embedded <- magick::image_write(magick::image_blank(300, 200, "red"), format = embedded_format)
+    bmp_bytes <- bmp_with(compression, pixel_data = embedded)
+    expect_null(parse_image_header(bmp_bytes))
+    expect_error(read_snic_image(write_test_bytes(bmp_bytes, ".bmp"), max_image_pixels = 1000),
+                 "must be a PNG, JPEG, GIF or BMP file")
+  }
+  expect_identical(parse_image_header(bmp_with(3)), list(format = "bmp", width = 10, height = 10))
+  expect_null(parse_image_header(bmp_with(6)))
+  expect_null(parse_image_header(bmp_with(0, dib_size = 64)))
+})
+
 test_that("read_image_header returns NULL for files it cannot read", {
   png_signature_only <- as.raw(c(0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A))
   jpeg_scan_before_frame <- as.raw(c(0xFF, 0xD8, 0xFF, 0xDA, 0x00, 0x08, 0, 0, 0, 0, 0, 0))

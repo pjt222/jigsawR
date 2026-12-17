@@ -149,6 +149,12 @@ parse_image_header <- function(file_bytes) {
     if (dib_size == 12) {
       return(header_of("bmp", read_uint(19, 2, "little"), read_uint(21, 2, "little")))
     }
+    # Only the Windows info headers, with uncompressed, run-length or
+    # bit-field pixel data: ImageMagick decodes an embedded JPEG or PNG
+    # (compression 4 or 5) at its own size, not at the header's
+    if (!(dib_size %in% c(40, 52, 56, 108, 124))) return(NULL)
+    compression <- read_uint(31, 4, "little")
+    if (is.na(compression) || !(compression %in% 0:3)) return(NULL)
     bmp_width <- read_uint(19, 4, "little")
     bmp_height <- read_uint(23, 4, "little")
     # Width and height are signed; a negative height means top-down rows
