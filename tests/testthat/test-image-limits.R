@@ -109,6 +109,36 @@ test_that("only a baseline 8-bit JPEG whose first scan holds every component is 
   expect_null(parse_image_header(c(baseline[1:2], baseline[-(1:(2 + length(frame)))])))
 })
 
+test_that("the header walk skips long runs of JPEG fill bytes", {
+  baseline <- jpeg_header_bytes(0xC0, 64, 48)
+  fill_run <- rep(as.raw(0xFF), 100000)
+
+  expect_identical(parse_image_header(c(baseline[1:2], fill_run, baseline[-(1:3)]))[c("width", "height")],
+                   list(width = 64, height = 48))
+  expect_null(parse_image_header(c(baseline[1:2], fill_run)))
+})
+
+test_that("the header walk stops after 10,000 JPEG segments or 100,000 GIF sub-blocks", {
+  baseline <- jpeg_header_bytes(0xC0, 64, 48)
+  empty_comment <- as.raw(c(0xFF, 0xFE, 0x00, 0x02))
+  jpeg_with_comments <- function(n_comments) {
+    c(baseline[1:2], rep(empty_comment, n_comments), baseline[-(1:2)])
+  }
+  # The comments, the frame header and the scan header count as segments
+  expect_false(is.null(parse_image_header(jpeg_with_comments(9998))))
+  expect_null(parse_image_header(jpeg_with_comments(9999)))
+
+  screen <- c(charToRaw("GIF89a"), little_endian_16(10), little_endian_16(10), as.raw(c(0, 0, 0)))
+  frame <- c(as.raw(0x2C), little_endian_16(0), little_endian_16(0),
+             little_endian_16(10), little_endian_16(10), as.raw(0))
+  gif_with_sub_blocks <- function(n_sub_blocks) {
+    c(screen, as.raw(c(0x21, 0xFE)), rep(as.raw(c(1, 0x41)), n_sub_blocks), as.raw(0), frame)
+  }
+  # The terminating empty sub-block counts too
+  expect_false(is.null(parse_image_header(gif_with_sub_blocks(99999))))
+  expect_null(parse_image_header(gif_with_sub_blocks(100000)))
+})
+
 test_that("a JPEG that cannot be decoded scaled is refused beyond four times the limit", {
   skip_if_not_installed("magick")
   # 4,096 pixels: within 256 times a limit of 20, beyond 4 times

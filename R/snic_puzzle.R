@@ -88,6 +88,26 @@ parse_image_header <- function(file_bytes) {
     if (is.na(width) || is.na(height) || width < 1 || height < 1) return(NULL)
     list(format = format, width = width, height = height)
   }
+  # Real files have a few dozen JPEG segments before the first scan and a few
+  # hundred GIF sub-blocks before the first frame. A file with more is not
+  # read, so that crafted bytes cannot keep the walk below busy for seconds.
+  max_jpeg_segments <- 10000
+  max_gif_sub_blocks <- 100000
+  # Position of the first byte after `position` that is not FF, or NA. The
+  # window doubles, so a run of fill bytes costs time in proportion to its
+  # length.
+  next_non_fill <- function(position) {
+    window_size <- 64
+    repeat {
+      window_start <- position + 1
+      if (window_start > n_bytes) return(NA_real_)
+      window_end <- min(n_bytes, position + window_size)
+      offset <- match(FALSE, file_bytes[window_start:window_end] == as.raw(0xFF))
+      if (!is.na(offset)) return(window_start + offset - 1)
+      position <- window_end
+      window_size <- window_size * 2
+    }
+  }
 
   # PNG: signature, then the IHDR chunk with width and height
   if (has_prefix(as.raw(c(0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)))) {
@@ -108,6 +128,7 @@ parse_image_header <- function(file_bytes) {
     if (bitwAnd(packed_fields, 0x80) != 0) {
       position <- position + 3 * 2^(bitwAnd(packed_fields, 0x07) + 1)
     }
+    sub_blocks_walked <- 0
     while (position <= n_bytes) {
       block_type <- file_bytes[position]
       if (block_type == as.raw(0x2C)) {
@@ -134,7 +155,9 @@ parse_image_header <- function(file_bytes) {
       if (!is.na(required_size) && first_block_size != required_size) return(NULL)
       position <- position + 2
       repeat {
-        if (position > n_bytes) return(NULL)
+        # Every extension has at least two sub-blocks, so this bounds the walk
+        sub_blocks_walked <- sub_blocks_walked + 1
+        if (position > n_bytes || sub_blocks_walked > max_gif_sub_blocks) return(NULL)
         sub_block_size <- as.integer(file_bytes[position])
         position <- position + 1 + sub_block_size
         if (sub_block_size == 0) break
@@ -174,15 +197,20 @@ parse_image_header <- function(file_bytes) {
     frame_markers <- c(0xC0:0xC3, 0xC5:0xC7, 0xC9:0xCB, 0xCD:0xCF)
     segment_markers <- c(0xC4, 0xCC, 0xDB, 0xDD, 0xE0:0xEF, 0xFE)
     jpeg_frame <- NULL
+    segments_walked <- 0
     position <- 3
     while (position < n_bytes) {
       if (file_bytes[position] != as.raw(0xFF)) return(NULL)
       marker <- as.integer(file_bytes[position + 1])
       if (marker == 0xFF) {
-        # Fill byte before a marker
-        position <- position + 1
+        # Fill bytes before a marker: move to the last FF of the run
+        next_marker <- next_non_fill(position)
+        if (is.na(next_marker)) return(NULL)
+        position <- next_marker - 1
         next
       }
+      segments_walked <- segments_walked + 1
+      if (segments_walked > max_jpeg_segments) return(NULL)
       if (marker == 0xDA) {
         if (is.null(jpeg_frame) || position + 4 > n_bytes) return(NULL)
         scan_components <- as.integer(file_bytes[position + 4])
