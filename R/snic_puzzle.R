@@ -52,17 +52,25 @@ check_max_image_pixels <- function(max_image_pixels) {
 
 #' Read an image's format and pixel size from its header
 #'
-#' Reads the leading bytes of a PNG, JPEG, GIF or BMP file without decoding
-#' the image. For a GIF, the size covers the logical screen and the first
-#' frame, whichever is larger along each axis.
-#'
 #' @param image_path Path to the image file
-#' @return List with format ("png", "jpeg", "gif" or "bmp"), width and
-#'   height, or NULL when the file is not one of these formats or its header
-#'   cannot be read
+#' @return See parse_image_header()
 #' @noRd
 read_image_header <- function(image_path) {
-  file_bytes <- readBin(image_path, "raw", n = file.size(image_path))
+  parse_image_header(readBin(image_path, "raw", n = file.size(image_path)))
+}
+
+#' Parse an image's format and pixel size from its leading bytes
+#'
+#' Reads the header of a PNG, JPEG, GIF or BMP file without decoding the
+#' image. For a GIF, the size covers the logical screen and the first frame,
+#' whichever is larger along each axis.
+#'
+#' @param file_bytes The file's bytes, as a raw vector
+#' @return List with format ("png", "jpeg", "gif" or "bmp"), width and
+#'   height, or NULL when the bytes are not one of these formats or the
+#'   header cannot be read
+#' @noRd
+parse_image_header <- function(file_bytes) {
   n_bytes <- length(file_bytes)
   read_uint <- function(offset, size, endian) {
     if (offset + size - 1 > n_bytes) return(NA_real_)
@@ -217,7 +225,8 @@ read_snic_image <- function(image_path, max_image_pixels = NULL) {
     return(img)
   }
 
-  header <- read_image_header(image_path)
+  file_bytes <- readBin(image_path, "raw", n = file.size(image_path))
+  header <- parse_image_header(file_bytes)
   if (is.null(header)) {
     cli::cli_abort(c(
       "The image must be a PNG, JPEG, GIF or BMP file.",
@@ -246,9 +255,22 @@ read_snic_image <- function(image_path, max_image_pixels = NULL) {
     jpeg_target <- fit_pixel_budget(header$width, header$height, max_image_pixels)
     read_defines <- c("jpeg:size" = sprintf("%.0fx%.0f", jpeg_target$width, jpeg_target$height))
   }
-  # The format prefix makes ImageMagick use the coder the header matched,
-  # and [0] reads only the first frame
-  img <- magick::image_read(paste0(header$format, ":", image_path, "[0]"),
+  # ImageMagick decodes a temporary copy of the bytes the header was read
+  # from, so the caller's path never reaches its file name parsing (magick
+  # rewrites "png:" followed by a network path on Windows). The format prefix
+  # makes it use the coder the header matched, and [0] reads only the first
+  # frame.
+  temp_path <- tempfile(fileext = paste0(".", header$format))
+  if (.Platform$OS.type == "windows" && !grepl("^[A-Za-z]:", temp_path)) {
+    temp_dir <- tempdir()
+    cli::cli_abort(c(
+      "Cannot read a size-limited image through the temporary folder {.path {temp_dir}}.",
+      "i" = "The temporary folder must be on a drive letter, not a network path."
+    ))
+  }
+  on.exit(unlink(temp_path), add = TRUE)
+  writeBin(file_bytes, temp_path)
+  img <- magick::image_read(paste0(header$format, ":", temp_path, "[0]"),
                             defines = read_defines)
   if (length(img) > 1) img <- img[1]
 

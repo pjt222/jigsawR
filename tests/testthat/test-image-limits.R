@@ -178,11 +178,9 @@ test_that("a JPEG over the limit is decoded at a reduced scale", {
 
   real_image_read <- magick::image_read
   read_defines <- list()
-  read_specs <- character()
   local_mocked_bindings(
     image_read = function(path, ..., defines = NULL) {
       read_defines[[length(read_defines) + 1]] <<- list(defines)
-      read_specs[[length(read_specs) + 1]] <<- path
       real_image_read(path, ..., defines = defines)
     },
     .package = "magick"
@@ -196,10 +194,38 @@ test_that("a JPEG over the limit is decoded at a reduced scale", {
   expect_named(read_defines[[1]][[1]], "jpeg:size")
   expect_null(read_defines[[2]][[1]])
   expect_null(read_defines[[3]][[1]])
-  # With a limit, the coder comes from the header and only frame 0 is read
-  expect_identical(read_specs, c(paste0("jpeg:", jpeg_path, "[0]"),
-                                 paste0("png:", png_path, "[0]"),
-                                 paste0("jpeg:", jpeg_path, "[0]")))
+})
+
+test_that("a limit decodes a temporary copy of the checked bytes, not the caller's path", {
+  skip_if_not_installed("magick")
+  png_path <- write_test_image("png", 30, 20)
+  real_image_read <- magick::image_read
+  read_specs <- character()
+  copied_bytes <- list()
+  local_mocked_bindings(
+    image_read = function(path, ...) {
+      read_specs[[length(read_specs) + 1]] <<- path
+      copy_path <- sub("^png:(.*)\\[0\\]$", "\\1", path)
+      copied_bytes[[length(copied_bytes) + 1]] <<- readBin(copy_path, "raw", file.size(copy_path))
+      real_image_read(path, ...)
+    },
+    .package = "magick"
+  )
+
+  # The caller's path as given, and relative to the working directory
+  read_snic_image(png_path, max_image_pixels = 1e6)
+  previous_dir <- setwd(dirname(png_path))
+  tryCatch(read_snic_image(basename(png_path), max_image_pixels = 1e6),
+           finally = setwd(previous_dir))
+
+  expect_length(read_specs, 2)
+  for (k in seq_along(read_specs)) {
+    expect_match(read_specs[[k]], "^png:.+\\.png\\[0\\]$")
+    expect_false(grepl(basename(png_path), read_specs[[k]], fixed = TRUE))
+    expect_identical(copied_bytes[[k]], readBin(png_path, "raw", file.size(png_path)))
+    copy_path <- sub("^png:(.*)\\[0\\]$", "\\1", read_specs[[k]])
+    expect_false(file.exists(copy_path))
+  }
 })
 
 test_that("a JPEG may be 64 times larger than other formats before it is refused", {
@@ -259,6 +285,20 @@ test_that("only the first frame of a multi-frame image is read", {
   gif_path <- tempfile(fileext = ".gif")
   magick::image_write(c(magick::image_blank(20, 10, "red"), magick::image_blank(20, 10, "blue")),
                       gif_path, format = "gif")
+
+  # With a limit, only the first frame is decoded
+  real_image_read <- magick::image_read
+  decoded_frames <- integer()
+  local_mocked_bindings(
+    image_read = function(...) {
+      decoded <- real_image_read(...)
+      decoded_frames[[length(decoded_frames) + 1]] <<- length(decoded)
+      decoded
+    },
+    .package = "magick"
+  )
+  read_snic_image(gif_path, max_image_pixels = 1e6)
+  expect_identical(decoded_frames, 1L)
 
   for (pixel_limit in list(NULL, 1e6)) {
     first_frame <- read_snic_image(gif_path, max_image_pixels = pixel_limit)
