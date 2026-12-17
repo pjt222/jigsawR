@@ -45,6 +45,39 @@ png_header_bytes <- function(width, height) {
     as.raw(c(8, 2, 0, 0, 0)), as.raw(c(0, 0, 0, 0)))
 }
 
+# CRC-32 of a PNG chunk, in 16-bit halves because bitwXor() works on signed
+# 32-bit integers
+crc32_of <- function(bytes) {
+  xor_32 <- function(a, b) {
+    bitwXor(a %/% 65536, b %/% 65536) * 65536 + bitwXor(a %% 65536, b %% 65536)
+  }
+  crc_table <- vapply(0:255, function(table_index) {
+    crc <- table_index
+    for (bit in 1:8) crc <- if (crc %% 2 == 1) xor_32(crc %/% 2, 3988292384) else crc %/% 2
+    crc
+  }, numeric(1))
+  crc <- 4294967295
+  for (byte_value in as.integer(bytes)) {
+    crc <- xor_32(crc_table[[xor_32(crc %% 256, byte_value) + 1]], crc %/% 256)
+  }
+  xor_32(crc, 4294967295)
+}
+
+png_chunk <- function(chunk_type, chunk_data) {
+  type_bytes <- charToRaw(chunk_type)
+  c(big_endian_32(length(chunk_data)), type_bytes, chunk_data,
+    big_endian_32(crc32_of(c(type_bytes, chunk_data))))
+}
+
+# A 1 x 1 PNG with the given ancillary chunks before its image data
+png_with_chunks <- function(ancillary_chunks) {
+  c(as.raw(c(0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)),
+    png_chunk("IHDR", c(big_endian_32(1), big_endian_32(1), as.raw(c(8, 2, 0, 0, 0)))),
+    unlist(ancillary_chunks),
+    png_chunk("IDAT", memCompress(as.raw(c(0, 0x80, 0x40, 0x20)), "gzip")),
+    png_chunk("IEND", raw(0)))
+}
+
 write_test_image <- function(format, width = 30, height = 20, color = "steelblue",
                              fileext = paste0(".", format)) {
   file_path <- tempfile(fileext = fileext)
@@ -352,7 +385,8 @@ test_that("a JPEG over the limit is decoded at a reduced scale", {
 
   expect_length(read_defines, 3)
   expect_named(read_defines[[1]][[1]], c("profile:skip", "jpeg:size"))
-  expect_null(read_defines[[2]][[1]])
+  expect_identical(read_defines[[2]][[1]],
+                   c("png:chunk-malloc-max" = "1000000", "png:chunk-cache-max" = "32"))
   expect_identical(read_defines[[3]][[1]], c("profile:skip" = "IPTC"))
   # libjpeg decodes the 400 x 600 JPEG at 1/8 scale, within four times the limit
   expect_equal(decoded_pixels, c(50 * 75, 400 * 600, 400 * 600))
@@ -387,6 +421,29 @@ test_that("a limit reads a JPEG's APP13 segment by its length, as the header wal
                  app13_data, real_jpeg[-(1:2)])
   decoded <- read_snic_image(write_test_bytes(with_iptc, ".jpg"), max_image_pixels = 1e4)
   expect_equal(unlist(magick::image_info(decoded)[c("width", "height")]), c(width = 64, height = 48))
+})
+
+test_that("a limit bounds the text chunks ImageMagick keeps from a PNG", {
+  skip_if_not_installed("magick")
+  expect_identical(crc32_of(charToRaw("IEND")), 2923585666)
+  kept_keys <- function(img) sum(grepl("^key[0-9]+$", magick::image_attributes(img)$property))
+  text_chunks <- lapply(seq_len(40), function(chunk_index) {
+    png_chunk("tEXt", c(charToRaw(sprintf("key%02d", chunk_index)), as.raw(0), charToRaw("value")))
+  })
+  png_path <- write_test_bytes(png_with_chunks(text_chunks), ".png")
+  expect_equal(kept_keys(read_snic_image(png_path, max_image_pixels = NULL)), 40)
+  expect_lt(kept_keys(read_snic_image(png_path, max_image_pixels = 100)), 32)
+
+  # A compressed text chunk of more than 1,000,000 bytes once decompressed is skipped
+  keeps_compressed_text <- function(n_bytes) {
+    text_chunk <- png_chunk("zTXt", c(charToRaw("big"), as.raw(c(0, 0)),
+                                      memCompress(as.raw(rep(0x41, n_bytes)), "gzip")))
+    img <- read_snic_image(write_test_bytes(png_with_chunks(list(text_chunk)), ".png"),
+                           max_image_pixels = 100)
+    "big" %in% magick::image_attributes(img)$property
+  }
+  expect_true(keeps_compressed_text(900000))
+  expect_false(keeps_compressed_text(1100000))
 })
 
 test_that("a limit decodes a temporary copy of the checked bytes, not the caller's path", {

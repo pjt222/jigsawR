@@ -363,6 +363,12 @@ read_snic_image <- function(image_path, max_image_pixels = NULL) {
     # libjpeg skips each segment by its length, as the walk does
     read_defines <- c("profile:skip" = "IPTC")
   }
+  if (header$format == "png") {
+    # Bound the memory ImageMagick may use for a PNG's metadata chunks: each
+    # chunk at 1,000,000 bytes once decompressed, and at most 32 text and
+    # other ancillary chunks kept
+    read_defines <- c("png:chunk-malloc-max" = "1000000", "png:chunk-cache-max" = "32")
+  }
   if (header$format == "jpeg" && header_pixels > max_image_pixels) {
     # Ask libjpeg for the smallest scale that still covers the budget
     jpeg_target <- fit_pixel_budget(header$width, header$height, max_image_pixels)
