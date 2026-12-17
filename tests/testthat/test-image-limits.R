@@ -21,6 +21,18 @@ little_endian_32 <- function(value) {
   as.raw(c(value %% 256, (value %/% 2^8) %% 256, (value %/% 2^16) %% 256, value %/% 2^24))
 }
 
+# A JPEG start, frame header and first scan header, and no image data
+jpeg_header_bytes <- function(frame_marker, width, height, components = 3,
+                              scan_components = components, precision = 8) {
+  frame <- c(as.raw(c(0xFF, frame_marker)), big_endian_16(8 + 3 * components),
+             as.raw(precision), big_endian_16(height), big_endian_16(width),
+             as.raw(components), as.raw(rbind(seq_len(components), 0x11, 0)))
+  scan <- c(as.raw(c(0xFF, 0xDA)), big_endian_16(6 + 2 * scan_components),
+            as.raw(scan_components), as.raw(rbind(seq_len(scan_components), 0)),
+            as.raw(c(0, 63, 0)))
+  c(as.raw(c(0xFF, 0xD8)), frame, scan)
+}
+
 # A PNG signature and IHDR chunk with the given size, and no image data
 png_header_bytes <- function(width, height) {
   c(as.raw(c(0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)),
@@ -63,17 +75,54 @@ test_that("read_image_header reads a PNG size without the image data", {
   expect_identical(header, list(format = "png", width = 20000, height = 20000))
 })
 
-test_that("read_image_header walks JPEG segments up to a progressive frame header", {
+test_that("read_image_header walks JPEG segments up to the first scan", {
   large_app_segment <- c(as.raw(c(0xFF, 0xE1, 0xFF, 0xFF)), raw(65533))
   small_app_segment <- c(as.raw(c(0xFF, 0xE2)), big_endian_16(16), raw(14))
   fill_byte <- as.raw(0xFF)
-  progressive_frame <- c(as.raw(c(0xFF, 0xC2)), big_endian_16(17), as.raw(8),
-                         big_endian_16(3000), big_endian_16(4000), as.raw(3), raw(9))
-  jpeg_bytes <- c(as.raw(c(0xFF, 0xD8)), large_app_segment, small_app_segment,
-                  fill_byte, progressive_frame, as.raw(c(0xFF, 0xD9)))
+  progressive <- jpeg_header_bytes(0xC2, 4000, 3000)
+  jpeg_bytes <- c(progressive[1:2], large_app_segment, small_app_segment,
+                  fill_byte, progressive[-(1:2)], as.raw(c(0xFF, 0xD9)))
 
   header <- read_image_header(write_test_bytes(jpeg_bytes, ".jpg"))
-  expect_identical(header, list(format = "jpeg", width = 4000, height = 3000))
+  expect_identical(header, list(format = "jpeg", width = 4000, height = 3000,
+                                scaled_decode = FALSE))
+})
+
+test_that("only a baseline 8-bit JPEG whose first scan holds every component is decoded scaled", {
+  scaled_decode_of <- function(...) parse_image_header(jpeg_header_bytes(...))$scaled_decode
+
+  expect_true(scaled_decode_of(0xC0, 64, 64))
+  expect_true(scaled_decode_of(0xC0, 64, 64, components = 1))
+  # One scan per component, a progressive frame, an extended frame, 12 bits
+  expect_false(scaled_decode_of(0xC0, 64, 64, scan_components = 1))
+  expect_false(scaled_decode_of(0xC2, 64, 64))
+  expect_false(scaled_decode_of(0xC1, 64, 64))
+  expect_false(scaled_decode_of(0xC0, 64, 64, precision = 12))
+  # A second frame header, a frame length that does not match its
+  # components (here three bytes too long, so the walk stays in step), and a
+  # scan without a frame make the header unreadable
+  baseline <- jpeg_header_bytes(0xC0, 64, 64)
+  frame <- baseline[3:(2 + 2 + 8 + 9)]
+  expect_null(parse_image_header(c(baseline[1:2], frame, baseline[-(1:2)])))
+  long_frame <- c(frame[1:2], big_endian_16(20), frame[-(1:4)], raw(3))
+  expect_null(parse_image_header(c(baseline[1:2], long_frame, baseline[-(1:(2 + length(frame)))])))
+  expect_null(parse_image_header(c(baseline[1:2], baseline[-(1:(2 + length(frame)))])))
+})
+
+test_that("a JPEG that cannot be decoded scaled is refused beyond four times the limit", {
+  skip_if_not_installed("magick")
+  # 4,096 pixels: within 256 times a limit of 20, beyond 4 times
+  baseline_path <- write_test_image("jpeg", 64, 64)
+  reduced <- read_snic_image(baseline_path, max_image_pixels = 20)
+  reduced_info <- magick::image_info(reduced)
+  expect_lte(reduced_info$width * reduced_info$height, 20)
+
+  for (header_bytes in list(jpeg_header_bytes(0xC2, 64, 64),
+                            jpeg_header_bytes(0xC0, 64, 64, scan_components = 1))) {
+    jpeg_path <- write_test_bytes(c(header_bytes, as.raw(c(0xFF, 0xD9))), ".jpg")
+    expect_error(read_snic_image(jpeg_path, max_image_pixels = 20),
+                 "A JPEG image that is not baseline with a single scan may have at most 80 pixels")
+  }
 })
 
 test_that("read_image_header covers the first GIF frame beyond the logical screen", {

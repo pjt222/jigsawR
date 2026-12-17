@@ -23,7 +23,9 @@
   read from its header before it is decoded: only PNG, JPEG, GIF and BMP files
   are accepted, an image with more pixels is reduced to the limit before it is
   segmented and before it is embedded in the SVG, and an image that would need
-  more than four times the limit to decode is refused. `render_puzzle_svg()`
+  more than four times the limit to decode is refused. A baseline JPEG with a
+  single scan is decoded at down to 1/8 of its width and height, so it may have
+  up to 256 times the limit. `render_puzzle_svg()`
   takes the same argument for the embedded image (#145)
 * SNIC puzzles use the first frame of a multi-frame image, such as an animated
   GIF. Before, such an image failed with a `dims` error (#145)

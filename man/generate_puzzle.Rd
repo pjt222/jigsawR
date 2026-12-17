@@ -151,8 +151,9 @@ NULL for no limit). A larger image is reduced to at most this many pixels,
 keeping its aspect ratio up to rounding, before it is segmented and before
 it is embedded in the SVG. With a limit, the image's format and size are
 read from its header before it is decoded: only PNG, JPEG, GIF and BMP
-files are accepted, a JPEG is decoded at a reduced scale (down to 1/8 of
-its width and height), and an image that would still need more than four
+files are accepted, a baseline JPEG with a single scan is decoded at a
+reduced scale (down to 1/8 of its width and height, so it may have up to
+256 times the limit), and an image that would still need more than four
 times the limit to decode is refused. Only the first frame of a
 multi-frame image is used, with or without a limit.}
 

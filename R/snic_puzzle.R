@@ -69,8 +69,9 @@ read_image_header <- function(image_path) {
 #'
 #' @param file_bytes The file's bytes, as a raw vector
 #' @return List with format ("png", "jpeg", "gif" or "bmp"), width and
-#'   height, or NULL when the bytes are not one of these formats or the
-#'   header cannot be read
+#'   height, and for a JPEG scaled_decode, TRUE when libjpeg can decode it at
+#'   a reduced scale without keeping the whole image; or NULL when the bytes
+#'   are not one of these formats or the header cannot be read
 #' @noRd
 parse_image_header <- function(file_bytes) {
   n_bytes <- length(file_bytes)
@@ -163,14 +164,16 @@ parse_image_header <- function(file_bytes) {
     return(header_of("bmp", bmp_width, bmp_height))
   }
 
-  # JPEG: walk the marker segments up to the first frame header (SOFn).
-  # libjpeg skips FF 00 and other bytes between segments, so a walk that read
-  # them could miss a frame header libjpeg sees. Only the markers libjpeg reads
-  # as segments with a length are accepted; anything else makes the header
-  # unreadable.
+  # JPEG: walk the marker segments up to the first scan (SOS). The frame
+  # header (SOFn) gives the size, and the first scan tells whether libjpeg can
+  # decode the image at a reduced scale. libjpeg skips FF 00 and other bytes
+  # between segments, so a walk that read them could miss a frame header
+  # libjpeg sees. Only the markers libjpeg reads as segments with a length are
+  # accepted; anything else makes the header unreadable.
   if (has_prefix(as.raw(c(0xFF, 0xD8)))) {
     frame_markers <- c(0xC0:0xC3, 0xC5:0xC7, 0xC9:0xCB, 0xCD:0xCF)
     segment_markers <- c(0xC4, 0xCC, 0xDB, 0xDD, 0xE0:0xEF, 0xFE)
+    jpeg_frame <- NULL
     position <- 3
     while (position < n_bytes) {
       if (file_bytes[position] != as.raw(0xFF)) return(NULL)
@@ -180,15 +183,39 @@ parse_image_header <- function(file_bytes) {
         position <- position + 1
         next
       }
+      if (marker == 0xDA) {
+        if (is.null(jpeg_frame) || position + 4 > n_bytes) return(NULL)
+        scan_components <- as.integer(file_bytes[position + 4])
+        # libjpeg decodes a baseline 8-bit frame whose first scan holds every
+        # component without keeping the whole image, so it can decode it at a
+        # reduced scale. Progressive frames and frames with one scan per
+        # component keep a full-size coefficient buffer; they, and the frame
+        # types not measured, are treated like the other formats.
+        return(list(
+          format = "jpeg", width = jpeg_frame$width, height = jpeg_frame$height,
+          scaled_decode = jpeg_frame$baseline && scan_components == jpeg_frame$components
+        ))
+      }
       if (!(marker %in% c(frame_markers, segment_markers))) return(NULL)
       segment_length <- read_uint(position + 2, 2, "big")
       if (is.na(segment_length) || segment_length < 2) return(NULL)
       if (marker %in% frame_markers) {
-        return(header_of(
+        # libjpeg refuses a second frame header and a length that does not
+        # match the number of components
+        if (!is.null(jpeg_frame) || position + 9 > n_bytes) return(NULL)
+        frame_components <- as.integer(file_bytes[position + 9])
+        if (segment_length != 8 + 3 * frame_components) return(NULL)
+        frame_size <- header_of(
           "jpeg",
           read_uint(position + 7, 2, "big"),
           read_uint(position + 5, 2, "big")
-        ))
+        )
+        if (is.null(frame_size)) return(NULL)
+        jpeg_frame <- list(
+          width = frame_size$width, height = frame_size$height,
+          components = frame_components,
+          baseline = marker == 0xC0 && as.integer(file_bytes[position + 4]) == 8
+        )
       }
       position <- position + 2 + segment_length
     }
@@ -232,9 +259,9 @@ fit_pixel_budget <- function(width, height, max_pixels) {
 #' @param image_path Path to the image file
 #' @param max_image_pixels NULL for no limit, or the largest number of pixels
 #'   the returned image may have. With a limit, only PNG, JPEG, GIF and BMP
-#'   files are read; a JPEG is decoded at a reduced scale (down to 1/8 of
-#'   its width and height), and an image that would still need more than four
-#'   times the limit to decode is refused.
+#'   files are read; a baseline JPEG with a single scan is decoded at a
+#'   reduced scale (down to 1/8 of its width and height), and an image that
+#'   would still need more than four times the limit to decode is refused.
 #' @return A magick image with one frame
 #' @noRd
 read_snic_image <- function(image_path, max_image_pixels = NULL) {
@@ -254,18 +281,23 @@ read_snic_image <- function(image_path, max_image_pixels = NULL) {
     ))
   }
   header_pixels <- header$width * header$height
-  # Nothing is decoded at more than four times the limit; libjpeg can decode
-  # a JPEG at 1/8 of its width and height, so a JPEG may be 64 times larger
+  # Nothing is decoded at more than four times the limit. libjpeg decodes a
+  # baseline JPEG with a single scan at down to 1/8 of its width and height,
+  # so such a JPEG may be 64 times larger
   decode_limit <- 4 * max_image_pixels
-  largest_readable <- if (header$format == "jpeg") 64 * decode_limit else decode_limit
+  largest_readable <- if (isTRUE(header$scaled_decode)) 64 * decode_limit else decode_limit
   if (header_pixels > largest_readable) {
     image_width <- format(header$width, scientific = FALSE)
     image_height <- format(header$height, scientific = FALSE)
-    format_label <- toupper(header$format)
+    image_kind <- if (header$format == "jpeg" && !isTRUE(header$scaled_decode)) {
+      "JPEG image that is not baseline with a single scan"
+    } else {
+      paste(toupper(header$format), "image")
+    }
     largest_label <- format(largest_readable, big.mark = ",", scientific = FALSE)
     cli::cli_abort(c(
       "The image is too large: {image_width} x {image_height} pixels.",
-      "i" = "A {format_label} image may have at most {largest_label} pixels."
+      "i" = "A {image_kind} may have at most {largest_label} pixels."
     ))
   }
 
