@@ -515,12 +515,36 @@ test_that("a limit leaves out PNG metadata that declares more than it holds", {
                    c("IHDR", "IDAT", "IEND"))
   expect_equal(load_image_for_snic(png_path, max_image_pixels = 100)$width, 1)
 
-  # libpng reads nothing after IEND, nor past a chunk cut short by the end
-  # of the file, so those bytes are copied unchanged
+  # libpng reads nothing after IEND, so those bytes are copied unchanged
   after_end <- c(png_with_chunks(list()), raw_profile_chunk("tEXt", 1e9))
   expect_identical(png_without_unreadable_metadata(after_end), after_end)
-  cut_short <- png_with_chunks(list(raw_profile_chunk("tEXt", 1e9)))[1:60]
-  expect_identical(png_without_unreadable_metadata(cut_short), cut_short)
+})
+
+test_that("a limit ends the copy of a PNG cut short after its last complete chunk", {
+  complete <- png_with_chunks(list())
+  # The signature and IHDR take 33 bytes, IEND the last 12
+  before_text <- complete[1:33]
+  without_end <- complete[seq_len(length(complete) - 12)]
+  # A chunk that declares more bytes than the file holds, and a chunk header
+  # without its data
+  declares_more <- c(before_text, big_endian_32(100), charToRaw("tEXt"), as.raw(1:3))
+  expect_identical(png_without_unreadable_metadata(declares_more), before_text)
+  header_only <- c(before_text, big_endian_32(100), charToRaw("tEXt"))
+  expect_identical(png_without_unreadable_metadata(header_only), before_text)
+  # An IEND cut short
+  expect_identical(png_without_unreadable_metadata(complete[seq_len(length(complete) - 3)]), without_end)
+  # A file that ends after a complete chunk is copied as it is
+  expect_identical(png_without_unreadable_metadata(without_end), without_end)
+  # A chunk left out (a text without a keyword) before the end of the copy
+  with_left_out <- c(before_text, png_chunk("tEXt", c(as.raw(0), charToRaw("value"))),
+                     big_endian_32(100), charToRaw("tEXt"))
+  expect_identical(png_without_unreadable_metadata(with_left_out), before_text)
+
+  # ImageMagick fails on the file with and without a limit
+  skip_if_not_installed("magick")
+  png_path <- write_test_bytes(declares_more, ".png")
+  expect_error(load_image_for_snic(png_path, max_image_pixels = 100))
+  expect_error(load_image_for_snic(png_path))
 })
 
 test_that("a limit checks at most 1,000 PNG text chunks and reads at most 100,000 chunks", {

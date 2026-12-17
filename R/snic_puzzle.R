@@ -408,8 +408,10 @@ check_png_metadata_chunk <- function(chunk_name, chunk_data, budget_left) {
 #' `compressed_budget` bytes; an iCCP chunk only if its profile, decompressed
 #' here, holds the length it declares; a raw profile text only if
 #' raw_profile_is_readable() accepts it. Other chunks are copied unchanged,
-#' and so are the bytes after the point where the chunk sequence cannot be
-#' followed, since libpng stops there too. Real files have a few dozen text
+#' and so are the bytes after IEND, which libpng does not read. Without IEND,
+#' the copy ends after the last chunk the file holds entirely, so a chunk cut
+#' short by the end of the file is not passed on; ImageMagick fails on such a
+#' file with or without that chunk. Real files have a few dozen text
 #' chunks and at most a few thousand chunks in all; text and profile chunks
 #' after the first `max_checked_chunks` are left out unchecked, and a file
 #' with more than `max_chunks` chunks is not read, so that crafted bytes
@@ -421,8 +423,8 @@ check_png_metadata_chunk <- function(chunk_name, chunk_data, budget_left) {
 #'   also bounds the decompressed metadata.
 #' @param max_chunks Largest number of chunks walked
 #' @param max_checked_chunks Largest number of text and profile chunks checked
-#' @return The bytes to decode, as a raw vector: file_bytes itself when no
-#'   chunk is left out; or NULL when the file has more than max_chunks chunks
+#' @return The bytes to decode, as a raw vector: file_bytes itself when
+#'   nothing is left out; or NULL when the file has more than max_chunks chunks
 #' @noRd
 png_without_unreadable_metadata <- function(file_bytes, compressed_budget = 65536,
                                             max_chunks = 100000, max_checked_chunks = 1000) {
@@ -437,6 +439,7 @@ png_without_unreadable_metadata <- function(file_bytes, compressed_budget = 6553
   budget_left <- compressed_budget
   chunks_walked <- 0
   chunks_checked <- 0
+  reached_end <- FALSE
   position <- 9
   while (position + 11 <= n_bytes) {
     chunks_walked <- chunks_walked + 1
@@ -459,13 +462,18 @@ png_without_unreadable_metadata <- function(file_bytes, compressed_budget = 6553
         budget_left <- budget_left - used_budget
       }
     }
-    if (chunk_fields[2] == end_code) break
+    if (chunk_fields[2] == end_code) {
+      reached_end <- TRUE
+      break
+    }
     position <- chunk_last + 1
   }
-  if (length(dropped_ranges) == 0) return(file_bytes)
-  dropped_ranges <- do.call(rbind, dropped_ranges)
+  # Without IEND, the copy ends where the walk stopped
+  kept_through <- if (reached_end) n_bytes else position - 1
+  if (length(dropped_ranges) == 0 && kept_through == n_bytes) return(file_bytes)
+  dropped_ranges <- matrix(as.numeric(unlist(dropped_ranges)), ncol = 2, byrow = TRUE)
   kept_starts <- c(1, dropped_ranges[, 2] + 1)
-  kept_ends <- c(dropped_ranges[, 1] - 1, n_bytes)
+  kept_ends <- c(dropped_ranges[, 1] - 1, kept_through)
   kept_pieces <- Map(function(kept_start, kept_end) {
     if (kept_start <= kept_end) file_bytes[kept_start:kept_end] else raw(0)
   }, kept_starts, kept_ends)
