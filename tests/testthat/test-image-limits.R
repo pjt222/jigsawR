@@ -116,6 +116,28 @@ test_that("read_image_header returns NULL for files it cannot read", {
   expect_null(read_image_header(write_test_bytes(png_without_ihdr, ".png")))
 })
 
+test_that("a JPEG marker libjpeg does not read as a segment makes the header unreadable", {
+  skip_if_not_installed("magick")
+  jpeg_path <- write_test_image("jpeg", 400, 600)
+  jpeg_bytes <- readBin(jpeg_path, "raw", file.size(jpeg_path))
+  # libjpeg drops FF 00 as a stuffed zero and skips to the next FF, so the
+  # comment that follows hides this 10 x 10 frame header from libjpeg
+  fake_frame <- c(as.raw(c(0xFF, 0xC0, 0x00, 0x11, 0x08)), big_endian_16(10), big_endian_16(10),
+                  as.raw(c(0x03, 1, 0x11, 0, 2, 0x11, 0, 3, 0x11, 0)))
+  hidden_frame <- c(as.raw(c(0xFF, 0x00, 0x00, 0x06, 0xFF, 0xFE)),
+                    big_endian_16(2 + length(fake_frame)), fake_frame)
+  crafted_path <- write_test_bytes(c(jpeg_bytes[1:2], hidden_frame, jpeg_bytes[-(1:2)]), ".jpg")
+
+  expect_null(read_image_header(crafted_path))
+  expect_error(read_snic_image(crafted_path, max_image_pixels = 1000),
+               "must be a PNG, JPEG, GIF or BMP file")
+  # Other markers that are not segments to libjpeg: a second SOI, DNL, TEM
+  for (marker in c(0xD8, 0xDC, 0x01)) {
+    inserted <- as.raw(c(0xFF, marker, 0x00, 0x04, 0x00, 0x00))
+    expect_null(parse_image_header(c(jpeg_bytes[1:2], inserted, jpeg_bytes[-(1:2)])))
+  }
+})
+
 # ============================================================================
 # fit_pixel_budget() and check_max_image_pixels()
 # ============================================================================

@@ -145,9 +145,14 @@ parse_image_header <- function(file_bytes) {
     return(header_of("bmp", bmp_width, bmp_height))
   }
 
-  # JPEG: walk the marker segments up to the first frame header (SOFn)
+  # JPEG: walk the marker segments up to the first frame header (SOFn).
+  # libjpeg skips FF 00 and other bytes between segments, so a walk that read
+  # them could miss a frame header libjpeg sees. Only the markers libjpeg reads
+  # as segments with a length are accepted; anything else makes the header
+  # unreadable.
   if (has_prefix(as.raw(c(0xFF, 0xD8)))) {
     frame_markers <- c(0xC0:0xC3, 0xC5:0xC7, 0xC9:0xCB, 0xCD:0xCF)
+    segment_markers <- c(0xC4, 0xCC, 0xDB, 0xDD, 0xE0:0xEF, 0xFE)
     position <- 3
     while (position < n_bytes) {
       if (file_bytes[position] != as.raw(0xFF)) return(NULL)
@@ -157,12 +162,7 @@ parse_image_header <- function(file_bytes) {
         position <- position + 1
         next
       }
-      if (marker == 0x01 || (marker >= 0xD0 && marker <= 0xD7)) {
-        # Markers without a length field
-        position <- position + 2
-        next
-      }
-      if (marker == 0xD9 || marker == 0xDA) return(NULL)
+      if (!(marker %in% c(frame_markers, segment_markers))) return(NULL)
       segment_length <- read_uint(position + 2, 2, "big")
       if (is.na(segment_length) || segment_length < 2) return(NULL)
       if (marker %in% frame_markers) {
