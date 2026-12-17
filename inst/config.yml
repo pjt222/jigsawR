@@ -173,6 +173,9 @@ default:
     n_superpixels:
       min: 10
       max: 500
+    snic_image:
+      max_upload_mb: 5       # largest image upload the app accepts (Issue #145)
+      max_pixels: 1000000    # larger images are reduced to this many pixels (Issue #145)
     compactness:
       min: 0.0
       max: 2.0
