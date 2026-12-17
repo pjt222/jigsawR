@@ -189,7 +189,8 @@ test_that("a JPEG that cannot be decoded scaled is refused beyond 16 times the l
     jpeg_path <- write_test_bytes(c(header_bytes, as.raw(c(0xFF, 0xD9))), ".jpg")
     refusal <- expect_error(read_snic_image(jpeg_path, max_image_pixels = 20),
                             "The image has 64 x 64 pixels, more than the 320 that can be read with a limit of 20")
-    expect_match(conditionMessage(refusal), "JPEG image that is not baseline with a single scan")
+    expect_match(conditionMessage(refusal), "JPEG image that is not baseline with a single scan may have up to 16 times the limit.",
+                 fixed = TRUE)
   }
 })
 
@@ -492,8 +493,9 @@ test_that("a JPEG may be 16 times larger than other formats before it is refused
   reduced_info <- magick::image_info(reduced)
   expect_lte(reduced_info$width * reduced_info$height, 1000)
 
-  expect_error(read_snic_image(png_path, max_image_pixels = 1000),
-               "The image has 400 x 600 pixels, more than the 16,000 that can be read with a limit of 1,000")
+  refusal <- expect_error(read_snic_image(png_path, max_image_pixels = 1000),
+                          "The image has 400 x 600 pixels, more than the 16,000 that can be read with a limit of 1,000")
+  expect_match(conditionMessage(refusal), "A PNG image may have up to 16 times the limit.", fixed = TRUE)
 })
 
 test_that("an image may have 16 times the limit, a single-scan baseline JPEG 256 times", {
@@ -675,6 +677,19 @@ test_that("a GIF frame beyond the logical screen enlarges the canvas to contain 
   expect_identical(coalesced, 0L)
   read_snic_image(cases[[3]]$path, max_image_pixels = 1e6)
   expect_identical(coalesced, 1L)
+
+  # Without a limit, a GIF the header walk cannot read is drawn on its
+  # logical screen: an unknown extension label before the frame
+  gif_bytes <- readBin(cases[[1]]$path, "raw", n = file.size(cases[[1]]$path))
+  packed <- as.integer(gif_bytes[11])
+  colour_table_end <- 13 + if (bitwAnd(packed, 0x80) > 0) 3 * 2^(bitwAnd(packed, 7) + 1) else 0
+  unreadable_path <- write_test_bytes(c(gif_bytes[1:colour_table_end], as.raw(c(0x21, 0x02, 1, 0, 0)),
+                                        gif_bytes[-(1:colour_table_end)]), ".gif")
+  expect_null(read_image_header(unreadable_path))
+  on_screen <- magick::image_info(read_snic_image(unreadable_path))
+  expect_equal(c(on_screen$width, on_screen$height), c(40, 30))
+  expect_error(read_snic_image(unreadable_path, max_image_pixels = 1e6),
+               "must be a PNG, JPEG, GIF or BMP file")
 })
 
 # ============================================================================
