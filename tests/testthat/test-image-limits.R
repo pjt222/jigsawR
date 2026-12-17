@@ -89,6 +89,31 @@ test_that("read_image_header covers the first GIF frame beyond the logical scree
   expect_identical(header, list(format = "gif", width = 105, height = 10))
 })
 
+test_that("a GIF extension ImageMagick could read differently makes the header unreadable", {
+  skip_if_not_installed("magick")
+  screen <- c(charToRaw("GIF89a"), little_endian_16(10), little_endian_16(10), as.raw(c(0, 0, 0)))
+  frame <- c(as.raw(0x2C), little_endian_16(0), little_endian_16(0),
+             little_endian_16(10), little_endian_16(10), as.raw(0),
+             as.raw(c(2, 2, 0x4C, 0x01, 0, 0x3B)))
+  gif_with <- function(extension) c(screen, extension, frame)
+
+  expect_identical(parse_image_header(gif_with(as.raw(c(0x21, 0xF9, 4, 0, 0, 0, 0, 0)))),
+                   list(format = "gif", width = 10, height = 10))
+  # An application extension whose first sub-block is empty: ImageMagick
+  # reads on past its end, so the frame header after it may not be the one
+  # ImageMagick decodes
+  empty_application <- gif_with(as.raw(c(0x21, 0xFF, 0)))
+  expect_null(parse_image_header(empty_application))
+  expect_error(read_snic_image(write_test_bytes(empty_application, ".gif"), max_image_pixels = 1e6),
+               "must be a PNG, JPEG, GIF or BMP file")
+  # First sub-blocks of the wrong size, an empty comment, an unknown label
+  expect_null(parse_image_header(gif_with(as.raw(c(0x21, 0xF9, 5, 0, 0, 0, 0, 0, 0)))))
+  expect_null(parse_image_header(gif_with(as.raw(c(0x21, 0x01, 11, raw(11), 0)))))
+  expect_null(parse_image_header(gif_with(as.raw(c(0x21, 0xFF, 10, raw(10), 0)))))
+  expect_null(parse_image_header(gif_with(as.raw(c(0x21, 0xFE, 0)))))
+  expect_null(parse_image_header(gif_with(as.raw(c(0x21, 0x02, 1, 0, 0)))))
+})
+
 test_that("read_image_header reads both BMP header layouts", {
   file_header <- c(charToRaw("BM"), raw(12))
   core_header <- c(little_endian_32(12), little_endian_16(640), little_endian_16(480),

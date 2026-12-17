@@ -100,6 +100,9 @@ parse_image_header <- function(file_bytes) {
     screen_height <- read_uint(9, 2, "little")
     if (n_bytes < 13) return(NULL)
     packed_fields <- as.integer(file_bytes[11])
+    # First sub-block size of each accepted extension label, as GIF89a fixes
+    # it; NA for a comment, whose first sub-block may have any non-zero size
+    first_block_sizes <- c("249" = 4, "1" = 12, "255" = 11, "254" = NA)
     position <- 14
     if (bitwAnd(packed_fields, 0x80) != 0) {
       position <- position + 3 * 2^(bitwAnd(packed_fields, 0x07) + 1)
@@ -118,7 +121,16 @@ parse_image_header <- function(file_bytes) {
         ))
       }
       if (block_type != as.raw(0x21)) return(NULL)
-      # Extension: introducer, label, then data sub-blocks up to a zero size
+      # Extension: introducer, label, then data sub-blocks up to a zero size.
+      # ImageMagick reads on past an application extension whose first
+      # sub-block is empty, so only the labels above are accepted, each with
+      # a first sub-block of the size GIF89a gives it
+      if (position + 2 > n_bytes) return(NULL)
+      label_key <- as.character(as.integer(file_bytes[position + 1]))
+      first_block_size <- as.integer(file_bytes[position + 2])
+      if (!(label_key %in% names(first_block_sizes)) || first_block_size == 0) return(NULL)
+      required_size <- first_block_sizes[[label_key]]
+      if (!is.na(required_size) && first_block_size != required_size) return(NULL)
       position <- position + 2
       repeat {
         if (position > n_bytes) return(NULL)
