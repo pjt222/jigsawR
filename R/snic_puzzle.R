@@ -31,19 +31,251 @@ has_magick <- function() {
 # Image Loading
 # ============================================================================
 
+#' Check a max_image_pixels argument
+#'
+#' @param max_image_pixels NULL, or a single number of at least 1
+#' @return NULL, invisibly; aborts on an invalid value
+#' @noRd
+check_max_image_pixels <- function(max_image_pixels) {
+  if (is.null(max_image_pixels)) {
+    return(invisible(NULL))
+  }
+  if (!is.numeric(max_image_pixels) || length(max_image_pixels) != 1 ||
+      is.na(max_image_pixels) || !is.finite(max_image_pixels) ||
+      max_image_pixels < 1) {
+    cli::cli_abort(
+      "{.arg max_image_pixels} must be NULL or a single number of at least 1."
+    )
+  }
+  invisible(NULL)
+}
+
+#' Read an image's format and pixel size from its header
+#'
+#' Reads the leading bytes of a PNG, JPEG, GIF or BMP file without decoding
+#' the image. For a GIF, the size covers the logical screen and the first
+#' frame, whichever is larger along each axis.
+#'
+#' @param image_path Path to the image file
+#' @return List with format ("png", "jpeg", "gif" or "bmp"), width and
+#'   height, or NULL when the file is not one of these formats or its header
+#'   cannot be read
+#' @noRd
+read_image_header <- function(image_path) {
+  file_bytes <- readBin(image_path, "raw", n = file.size(image_path))
+  n_bytes <- length(file_bytes)
+  read_uint <- function(offset, size, endian) {
+    if (offset + size - 1 > n_bytes) return(NA_real_)
+    value_bytes <- file_bytes[offset:(offset + size - 1)]
+    if (endian == "big") value_bytes <- rev(value_bytes)
+    sum(as.numeric(value_bytes) * 256^(seq_len(size) - 1))
+  }
+  has_prefix <- function(prefix) {
+    n_bytes >= length(prefix) && identical(file_bytes[seq_along(prefix)], prefix)
+  }
+  header_of <- function(format, width, height) {
+    if (is.na(width) || is.na(height) || width < 1 || height < 1) return(NULL)
+    list(format = format, width = width, height = height)
+  }
+
+  # PNG: signature, then the IHDR chunk with width and height
+  if (has_prefix(as.raw(c(0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)))) {
+    if (n_bytes < 24 || !identical(file_bytes[13:16], charToRaw("IHDR"))) return(NULL)
+    return(header_of("png", read_uint(17, 4, "big"), read_uint(21, 4, "big")))
+  }
+
+  # GIF: logical screen, then extensions up to the first image descriptor
+  if (has_prefix(charToRaw("GIF87a")) || has_prefix(charToRaw("GIF89a"))) {
+    screen_width <- read_uint(7, 2, "little")
+    screen_height <- read_uint(9, 2, "little")
+    if (n_bytes < 13) return(NULL)
+    packed_fields <- as.integer(file_bytes[11])
+    position <- 14
+    if (bitwAnd(packed_fields, 0x80) != 0) {
+      position <- position + 3 * 2^(bitwAnd(packed_fields, 0x07) + 1)
+    }
+    while (position <= n_bytes) {
+      block_type <- file_bytes[position]
+      if (block_type == as.raw(0x2C)) {
+        frame_left <- read_uint(position + 1, 2, "little")
+        frame_top <- read_uint(position + 3, 2, "little")
+        frame_width <- read_uint(position + 5, 2, "little")
+        frame_height <- read_uint(position + 7, 2, "little")
+        return(header_of(
+          "gif",
+          max(screen_width, frame_left + frame_width),
+          max(screen_height, frame_top + frame_height)
+        ))
+      }
+      if (block_type != as.raw(0x21)) return(NULL)
+      # Extension: introducer, label, then data sub-blocks up to a zero size
+      position <- position + 2
+      repeat {
+        if (position > n_bytes) return(NULL)
+        sub_block_size <- as.integer(file_bytes[position])
+        position <- position + 1 + sub_block_size
+        if (sub_block_size == 0) break
+      }
+    }
+    return(NULL)
+  }
+
+  # BMP: file header, then a DIB header whose size tells its layout
+  if (has_prefix(charToRaw("BM"))) {
+    dib_size <- read_uint(15, 4, "little")
+    if (is.na(dib_size)) return(NULL)
+    if (dib_size == 12) {
+      return(header_of("bmp", read_uint(19, 2, "little"), read_uint(21, 2, "little")))
+    }
+    bmp_width <- read_uint(19, 4, "little")
+    bmp_height <- read_uint(23, 4, "little")
+    # Width and height are signed; a negative height means top-down rows
+    if (!is.na(bmp_width) && bmp_width >= 2^31) bmp_width <- bmp_width - 2^32
+    if (!is.na(bmp_height) && bmp_height >= 2^31) bmp_height <- abs(bmp_height - 2^32)
+    return(header_of("bmp", bmp_width, bmp_height))
+  }
+
+  # JPEG: walk the marker segments up to the first frame header (SOFn)
+  if (has_prefix(as.raw(c(0xFF, 0xD8)))) {
+    frame_markers <- c(0xC0:0xC3, 0xC5:0xC7, 0xC9:0xCB, 0xCD:0xCF)
+    position <- 3
+    while (position < n_bytes) {
+      if (file_bytes[position] != as.raw(0xFF)) return(NULL)
+      marker <- as.integer(file_bytes[position + 1])
+      if (marker == 0xFF) {
+        # Fill byte before a marker
+        position <- position + 1
+        next
+      }
+      if (marker == 0x01 || (marker >= 0xD0 && marker <= 0xD7)) {
+        # Markers without a length field
+        position <- position + 2
+        next
+      }
+      if (marker == 0xD9 || marker == 0xDA) return(NULL)
+      segment_length <- read_uint(position + 2, 2, "big")
+      if (is.na(segment_length) || segment_length < 2) return(NULL)
+      if (marker %in% frame_markers) {
+        return(header_of(
+          "jpeg",
+          read_uint(position + 7, 2, "big"),
+          read_uint(position + 5, 2, "big")
+        ))
+      }
+      position <- position + 2 + segment_length
+    }
+    return(NULL)
+  }
+
+  NULL
+}
+
+#' Fit an image size into a pixel budget
+#'
+#' @param width,height Image size in pixels
+#' @param max_pixels Largest number of pixels allowed
+#' @return List with width and height: the size scaled down to at most
+#'   max_pixels pixels, keeping the aspect ratio up to rounding, or the size
+#'   itself when it already fits
+#' @noRd
+fit_pixel_budget <- function(width, height, max_pixels) {
+  if (width * height <= max_pixels) {
+    return(list(width = width, height = height))
+  }
+  scale_factor <- sqrt(max_pixels / (width * height))
+  fitted_width <- max(1, floor(width * scale_factor))
+  fitted_height <- max(1, floor(height * scale_factor))
+  while (fitted_width * fitted_height > max_pixels) {
+    if (fitted_width >= fitted_height) {
+      fitted_width <- fitted_width - 1
+    } else {
+      fitted_height <- fitted_height - 1
+    }
+  }
+  list(width = fitted_width, height = fitted_height)
+}
+
+#' Read the image of a SNIC puzzle
+#'
+#' Reads the first frame of an image with magick. With a pixel limit, the
+#' format and size are read from the file's header before anything is
+#' decoded, and the image is reduced to the limit.
+#'
+#' @param image_path Path to the image file
+#' @param max_image_pixels NULL for no limit, or the largest number of pixels
+#'   the returned image may have. With a limit, only PNG, JPEG, GIF and BMP
+#'   files are read; a JPEG is decoded at a reduced scale (down to 1/8 of
+#'   its width and height), and an image that would still need more than four
+#'   times the limit to decode is refused.
+#' @return A magick image with one frame
+#' @noRd
+read_snic_image <- function(image_path, max_image_pixels = NULL) {
+  check_max_image_pixels(max_image_pixels)
+  if (is.null(max_image_pixels)) {
+    img <- magick::image_read(image_path)
+    if (length(img) > 1) img <- img[1]
+    return(img)
+  }
+
+  header <- read_image_header(image_path)
+  if (is.null(header)) {
+    cli::cli_abort(c(
+      "The image must be a PNG, JPEG, GIF or BMP file.",
+      "i" = "Could not read a PNG, JPEG, GIF or BMP header in {.file {basename(image_path)}}."
+    ))
+  }
+  header_pixels <- header$width * header$height
+  # Nothing is decoded at more than four times the limit; libjpeg can decode
+  # a JPEG at 1/8 of its width and height, so a JPEG may be 64 times larger
+  decode_limit <- 4 * max_image_pixels
+  largest_readable <- if (header$format == "jpeg") 64 * decode_limit else decode_limit
+  if (header_pixels > largest_readable) {
+    image_width <- format(header$width, scientific = FALSE)
+    image_height <- format(header$height, scientific = FALSE)
+    format_label <- toupper(header$format)
+    largest_label <- format(largest_readable, big.mark = ",", scientific = FALSE)
+    cli::cli_abort(c(
+      "The image is too large: {image_width} x {image_height} pixels.",
+      "i" = "A {format_label} image may have at most {largest_label} pixels."
+    ))
+  }
+
+  read_defines <- NULL
+  if (header$format == "jpeg" && header_pixels > max_image_pixels) {
+    # Ask libjpeg for the smallest scale that still covers the budget
+    jpeg_target <- fit_pixel_budget(header$width, header$height, max_image_pixels)
+    read_defines <- c("jpeg:size" = sprintf("%.0fx%.0f", jpeg_target$width, jpeg_target$height))
+  }
+  # The format prefix makes ImageMagick use the coder the header matched,
+  # and [0] reads only the first frame
+  img <- magick::image_read(paste0(header$format, ":", image_path, "[0]"),
+                            defines = read_defines)
+  if (length(img) > 1) img <- img[1]
+
+  info <- magick::image_info(img)
+  if (info$width * info$height > max_image_pixels) {
+    fitted <- fit_pixel_budget(info$width, info$height, max_image_pixels)
+    img <- magick::image_resize(img, sprintf("%.0fx%.0f!", fitted$width, fitted$height))
+  }
+  img
+}
+
 #' Load image for SNIC segmentation
 #'
 #' Loads an image via magick and converts to a numeric array suitable for
-#' the snic package.
+#' the snic package. Only the first frame of a multi-frame image is used.
 #'
 #' @param image_path Path to the image file (PNG, JPEG, etc.)
+#' @param max_image_pixels NULL for no limit, or the largest number of pixels
+#'   to segment; larger images are reduced to it (see
+#'   \code{\link{generate_puzzle}})
 #' @return List with:
 #'   - array: numeric array (H, W, 3) with values in 0-1
 #'   - width: image width in pixels
 #'   - height: image height in pixels
 #'
 #' @keywords internal
-load_image_for_snic <- function(image_path) {
+load_image_for_snic <- function(image_path, max_image_pixels = NULL) {
   if (!has_magick()) {
     cli::cli_abort(c(
       "Package {.pkg magick} is required for SNIC puzzles.",
@@ -55,7 +287,7 @@ load_image_for_snic <- function(image_path) {
     cli::cli_abort("Image file not found: {.file {image_path}}")
   }
 
-  img <- magick::image_read(image_path)
+  img <- read_snic_image(image_path, max_image_pixels)
   info <- magick::image_info(img)
   img_width <- info$width
   img_height <- info$height
@@ -96,6 +328,8 @@ load_image_for_snic <- function(image_path) {
 #' @param fusion_groups Fusion group specification
 #' @param fusion_style Style for fused edges
 #' @param fusion_opacity Opacity for fusion regions
+#' @param max_image_pixels NULL for no limit, or the largest number of pixels
+#'   to segment (see \code{\link{generate_puzzle}})
 #' @return List with pieces, canvas_size, type, parameters
 #'
 #' @keywords internal
@@ -107,7 +341,8 @@ generate_snic_pieces_internal <- function(seed, grid, size, image_path,
                                            max_tab_size = NULL,
                                            fusion_groups = NULL,
                                            fusion_style = "none",
-                                           fusion_opacity = 1.0) {
+                                           fusion_opacity = 1.0,
+                                           max_image_pixels = NULL) {
 
   # Check dependencies
 
@@ -141,7 +376,7 @@ generate_snic_pieces_internal <- function(seed, grid, size, image_path,
       ))
     }
     cli::cli_progress_step("Loading image: {.file {basename(image_path)}}")
-    img_data <- load_image_for_snic(image_path)
+    img_data <- load_image_for_snic(image_path, max_image_pixels)
     img_height <- img_data$height
     img_width  <- img_data$width
     arr <- img_data$array

@@ -19,7 +19,8 @@ render_puzzle_svg(
   label_color = "black",
   label_size = NULL,
   inline = FALSE,
-  image_path = NULL
+  image_path = NULL,
+  max_image_pixels = NULL
 )
 }
 \arguments{
@@ -59,6 +60,10 @@ within each ring. For rectangular, reverses entire sequence.}
 Use TRUE when embedding SVG in HTML (e.g., Shiny apps). Default: FALSE.}
 
 \item{image_path}{Path to an image file for SNIC image-fill rendering (NULL for no image)}
+
+\item{max_image_pixels}{NULL (the default) to embed the image at its full
+size, or the largest number of pixels of the embedded image; a larger
+image is reduced to it, as in \code{\link{generate_puzzle}}}
 }
 \value{
 Complete SVG string

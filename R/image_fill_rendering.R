@@ -12,13 +12,16 @@
 #' Encode image as base64 data URI
 #'
 #' Loads an image and encodes it as a base64 data URI string suitable
-#' for embedding in SVG.
+#' for embedding in SVG. Only the first frame of a multi-frame image is used.
 #'
 #' @param image_path Path to the image file
+#' @param max_image_pixels NULL for no limit, or the largest number of pixels
+#'   to embed; larger images are reduced to it (see
+#'   \code{\link{generate_puzzle}})
 #' @return Base64 data URI string (e.g., "data:image/jpeg;base64,...")
 #'
 #' @keywords internal
-encode_image_base64 <- function(image_path) {
+encode_image_base64 <- function(image_path, max_image_pixels = NULL) {
   if (!has_magick()) {
     cli::cli_abort(c(
       "Package {.pkg magick} is required for image fill rendering.",
@@ -30,7 +33,7 @@ encode_image_base64 <- function(image_path) {
     cli::cli_abort("Image file not found: {.file {image_path}}")
   }
 
-  img <- magick::image_read(image_path)
+  img <- read_snic_image(image_path, max_image_pixels)
 
   # Write to raw JPEG bytes
   raw_bytes <- magick::image_write(img, format = "jpeg", quality = 90)

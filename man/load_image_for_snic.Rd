@@ -4,10 +4,14 @@
 \alias{load_image_for_snic}
 \title{Load image for SNIC segmentation}
 \usage{
-load_image_for_snic(image_path)
+load_image_for_snic(image_path, max_image_pixels = NULL)
 }
 \arguments{
 \item{image_path}{Path to the image file (PNG, JPEG, etc.)}
+
+\item{max_image_pixels}{NULL for no limit, or the largest number of pixels
+to segment; larger images are reduced to it (see
+\code{\link{generate_puzzle}})}
 }
 \value{
 List with:
@@ -17,6 +21,6 @@ List with:
 }
 \description{
 Loads an image via magick and converts to a numeric array suitable for
-the snic package.
+the snic package. Only the first frame of a multi-frame image is used.
 }
 \keyword{internal}

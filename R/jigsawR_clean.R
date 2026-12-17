@@ -63,6 +63,15 @@
 #' @param compactness SNIC compactness parameter (default: 0.5). Higher values produce
 #'   more regular/compact superpixels. Range: 0.0 to 2.0.
 #' @param seed_type SNIC seed grid type: "hexagonal" (default), "rectangular", "diamond", "random".
+#' @param max_image_pixels Largest number of pixels of a SNIC image (default:
+#'   NULL for no limit). A larger image is reduced to at most this many pixels,
+#'   keeping its aspect ratio up to rounding, before it is segmented and before
+#'   it is embedded in the SVG. With a limit, the image's format and size are
+#'   read from its header before it is decoded: only PNG, JPEG, GIF and BMP
+#'   files are accepted, a JPEG is decoded at a reduced scale (down to 1/8 of
+#'   its width and height), and an image that would still need more than four
+#'   times the limit to decode is refused. Only the first frame of a
+#'   multi-frame image is used, with or without a limit.
 #' @param output DEPRECATED: Use offset parameter instead
 #' @return List with svg_content, pieces, canvas_size, parameters, and fusion_data (if applicable)
 #'
@@ -119,6 +128,7 @@ generate_puzzle <- function(type = "rectangular",
                             image_path = NULL,
                             compactness = 0.5,
                             seed_type = "hexagonal",
+                            max_image_pixels = NULL,
                             output = NULL) {
 
   # Handle deprecated 'output' parameter
@@ -182,6 +192,7 @@ generate_puzzle <- function(type = "rectangular",
         cli::cli_abort("Image file not found: {.file {image_path}}")
       }
     }
+    check_max_image_pixels(max_image_pixels)
   }
 
   # Validate tab size constraints (voronoi/random only)
@@ -259,7 +270,8 @@ generate_puzzle <- function(type = "rectangular",
     max_tab_size = max_tab_size,
     image_path = image_path,
     compactness = compactness,
-    seed_type = seed_type
+    seed_type = seed_type,
+    max_image_pixels = max_image_pixels
   )
 
   # Step 1.5: Parse and apply fusion groups with full puzzle context
@@ -328,7 +340,8 @@ generate_puzzle <- function(type = "rectangular",
     show_labels = show_labels,
     label_color = label_color,
     label_size = label_size,
-    image_path = image_path
+    image_path = image_path,
+    max_image_pixels = max_image_pixels
   )
 
   # Build result
@@ -368,7 +381,8 @@ generate_puzzle <- function(type = "rectangular",
       max_tab_size = max_tab_size,
       image_path = image_path,
       compactness = if (type == "snic") compactness else NULL,
-      seed_type = if (type == "snic") seed_type else NULL
+      seed_type = if (type == "snic") seed_type else NULL,
+      max_image_pixels = if (type == "snic") max_image_pixels else NULL
     ),
     files = list(),
     fusion_data = if (!is.null(parsed_fusion_groups)) pieces_result$fusion_data else NULL

@@ -26,7 +26,8 @@ generate_pieces_internal(
   max_tab_size = NULL,
   image_path = NULL,
   compactness = 0.5,
-  seed_type = "hexagonal"
+  seed_type = "hexagonal",
+  max_image_pixels = NULL
 )
 }
 \arguments{
@@ -73,6 +74,9 @@ generate_pieces_internal(
 \item{compactness}{SNIC compactness parameter (default: 0.5)}
 
 \item{seed_type}{SNIC seed grid type: "hexagonal", "rectangular", "diamond", "random"}
+
+\item{max_image_pixels}{NULL for no limit, or the largest number of pixels
+a SNIC image is segmented at (see \code{\link{generate_puzzle}})}
 }
 \value{
 List with:

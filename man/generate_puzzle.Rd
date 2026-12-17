@@ -47,6 +47,7 @@ generate_puzzle(
   image_path = NULL,
   compactness = 0.5,
   seed_type = "hexagonal",
+  max_image_pixels = NULL,
   output = NULL
 )
 }
@@ -144,6 +145,16 @@ synthetic mode generates color-filled pieces without an image.}
 more regular/compact superpixels. Range: 0.0 to 2.0.}
 
 \item{seed_type}{SNIC seed grid type: "hexagonal" (default), "rectangular", "diamond", "random".}
+
+\item{max_image_pixels}{Largest number of pixels of a SNIC image (default:
+NULL for no limit). A larger image is reduced to at most this many pixels,
+keeping its aspect ratio up to rounding, before it is segmented and before
+it is embedded in the SVG. With a limit, the image's format and size are
+read from its header before it is decoded: only PNG, JPEG, GIF and BMP
+files are accepted, a JPEG is decoded at a reduced scale (down to 1/8 of
+its width and height), and an image that would still need more than four
+times the limit to decode is refused. Only the first frame of a
+multi-frame image is used, with or without a limit.}
 
 \item{output}{DEPRECATED: Use offset parameter instead}
 }
