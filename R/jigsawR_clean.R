@@ -73,7 +73,8 @@
 #'   256 times the limit), and an image that would still need more than four
 #'   times the limit to decode is refused. Only the first frame of a
 #'   multi-frame image is used, with or without a limit, and a GIF frame is
-#'   drawn on the GIF's canvas.
+#'   drawn on the GIF's canvas. Set a limit for an image from an untrusted
+#'   source: without one, the whole image is decoded, however large.
 #' @param output DEPRECATED: Use offset parameter instead
 #' @return List with svg_content, pieces, canvas_size, parameters, and fusion_data (if applicable)
 #'
