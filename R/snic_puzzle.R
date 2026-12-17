@@ -294,11 +294,11 @@ fit_pixel_budget <- function(width, height, max_pixels) {
 #' Whether ImageMagick reads a "Raw profile type" text within the text
 #'
 #' ImageMagick's PNG reader turns a text chunk whose keyword starts with
-#' "Raw profile type " into a profile: it reads the length the text declares,
-#' allocates that many bytes, and fills them from the hexadecimal digits that
-#' follow. This follows that reader (ImageMagick 6.9) and accepts a text only
-#' when the length is found where the reader looks for it and the text holds
-#' the digits for it, so that the allocation is never larger than the text.
+#' "Raw profile type " into a profile of the length the text states, filled
+#' from the hexadecimal digits that follow. This follows that reader
+#' (ImageMagick 6.9) and accepts a text only when the length is found where
+#' the reader looks for it and the text holds the digits for it, so that the
+#' profile is never larger than the text.
 #'
 #' @param text_bytes The text as libpng passes it on: the bytes before its
 #'   first NUL
@@ -401,9 +401,10 @@ check_png_metadata_chunk <- function(chunk_name, chunk_data, budget_left) {
 
 #' Copy of a PNG's bytes without metadata ImageMagick could expand
 #'
-#' libpng decompresses zTXt, iTXt and iCCP chunks and allocates the profile
-#' length an iCCP chunk declares, and ImageMagick allocates the length a "Raw
-#' profile type" text declares. Before ImageMagick reads a PNG under a pixel
+#' libpng decompresses zTXt and iCCP chunks, and libpng and ImageMagick size
+#' some buffers from lengths these chunks state. ImageMagick 6.9.12 and 6.9.13
+#' do not have libpng decompress iTXt chunks; they are checked like zTXt in
+#' case another version does. Before ImageMagick reads a PNG under a pixel
 #' limit, those chunks are checked here and a chunk that fails is left out:
 #' compressed chunks are kept while their data totals at most
 #' `compressed_budget` bytes; an iCCP chunk only if its profile, decompressed
