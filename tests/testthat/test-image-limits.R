@@ -346,9 +346,11 @@ test_that("generate_puzzle reduces a SNIC image to max_image_pixels", {
 
 test_that("generate_puzzle checks max_image_pixels for SNIC puzzles", {
   skip_if_not_installed("snic")
-  expect_error(
+  argument_error <- expect_error(
     generate_puzzle(type = "snic", grid = 6, size = c(40, 60), seed = 42,
                     max_image_pixels = 0, save_files = FALSE),
     "max_image_pixels"
   )
+  # The error names the function the user called
+  expect_identical(as.character(conditionCall(argument_error)[[1]]), "generate_puzzle")
 })

@@ -34,9 +34,10 @@ has_magick <- function() {
 #' Check a max_image_pixels argument
 #'
 #' @param max_image_pixels NULL, or a single number of at least 1
+#' @param call The call the error names, by default the caller's
 #' @return NULL, invisibly; aborts on an invalid value
 #' @noRd
-check_max_image_pixels <- function(max_image_pixels) {
+check_max_image_pixels <- function(max_image_pixels, call = parent.frame()) {
   if (is.null(max_image_pixels)) {
     return(invisible(NULL))
   }
@@ -44,7 +45,8 @@ check_max_image_pixels <- function(max_image_pixels) {
       is.na(max_image_pixels) || !is.finite(max_image_pixels) ||
       max_image_pixels < 1) {
     cli::cli_abort(
-      "{.arg max_image_pixels} must be NULL or a single number of at least 1."
+      "{.arg max_image_pixels} must be NULL or a single number of at least 1.",
+      call = call
     )
   }
   invisible(NULL)
