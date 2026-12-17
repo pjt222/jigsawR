@@ -498,6 +498,13 @@ test_that("a limit leaves out PNG metadata that declares more than it holds", {
   expect_false(keeps(icc_chunk(1e9, 200)))
   expect_false(keeps(icc_chunk(100, 200)))
   expect_false(keeps(png_chunk("iCCP", c(charToRaw("icc"), as.raw(c(0, 0)), as.raw(1:50)))))
+  # A profile too short to hold its length, a compression method other than
+  # 0 and a chunk without a keyword are left out too
+  expect_false(keeps(png_chunk("iCCP", c(charToRaw("icc"), as.raw(c(0, 0)), memCompress(as.raw(1:2), "gzip")))))
+  expect_false(keeps(png_chunk("zTXt", c(charToRaw("key"), as.raw(c(0, 1)), memCompress(charToRaw("value"), "gzip")))))
+  expect_false(keeps(png_chunk("iCCP", c(charToRaw("icc"), as.raw(c(0, 1)),
+                                         memCompress(c(big_endian_32(200), raw(196)), "gzip")))))
+  expect_false(keeps(png_chunk("tEXt", c(as.raw(0), charToRaw("value")))))
   # Text that is not a raw profile is kept as it is
   expect_true(keeps(png_chunk("tEXt", c(charToRaw("Comment"), as.raw(0), charToRaw("\nexif\n 999\n")))))
 
@@ -525,6 +532,9 @@ test_that("a limit checks at most 1,000 PNG text chunks and reads at most 100,00
   # IHDR, 5 tEXt, IDAT and IEND: 8 chunks
   expect_identical(png_without_unreadable_metadata(png_bytes, max_chunks = 8), png_bytes)
   expect_null(png_without_unreadable_metadata(png_bytes, max_chunks = 7))
+  # By default, text chunks after the first 1,000 are left out
+  filtered <- png_without_unreadable_metadata(png_with_chunks(rep(list(text_chunk), 1001)))
+  expect_equal(sum(png_chunk_names(filtered) == "tEXt"), 1000)
 
   skip_if_not_installed("magick")
   many_chunks <- png_with_chunks(rep(list(png_chunk("prIv", raw(0))), 100000))
@@ -587,6 +597,22 @@ test_that("a limit keeps compressed PNG metadata up to 64 KiB in total", {
   expect_lt(expected_kept, 20)
   filtered <- png_without_unreadable_metadata(png_with_chunks(chunks))
   expect_equal(sum(png_chunk_names(filtered) == "zTXt"), expected_kept)
+
+  # A chunk that uses exactly the budget left is kept
+  one_chunk <- png_with_chunks(chunks[1])
+  chunk_size <- length(chunks[[1]]) - 12
+  expect_identical(png_without_unreadable_metadata(one_chunk, compressed_budget = chunk_size), one_chunk)
+  expect_false(identical(png_without_unreadable_metadata(one_chunk, compressed_budget = chunk_size - 1),
+                         one_chunk))
+  # Compressed iTXt chunks count against the budget too
+  itxt_chunks <- lapply(1:2, function(chunk_index) {
+    png_chunk("iTXt", c(charToRaw(sprintf("key%02d", chunk_index)), as.raw(c(0, 1, 0, 0, 0)),
+                        memCompress(as.raw(sample(65:90, 1000, replace = TRUE)), "gzip")))
+  })
+  itxt_size <- length(itxt_chunks[[1]]) - 12
+  filtered <- png_without_unreadable_metadata(png_with_chunks(itxt_chunks),
+                                              compressed_budget = round(1.5 * itxt_size))
+  expect_equal(sum(png_chunk_names(filtered) == "iTXt"), 1)
 })
 
 test_that("raw_profile_is_readable reads the declared length as ImageMagick does", {
@@ -603,6 +629,9 @@ test_that("raw_profile_is_readable reads the declared length as ImageMagick does
   expect_false(readable("\nexif\n       8"))
   expect_false(readable("\nexif\n       8x4578696600004d4d"))
   expect_false(readable("\nexif\n       0\n"))
+  # A length of up to 10 digits, as ImageMagick writes it
+  expect_true(readable("\nexif\n0000000008\n4578696600004d4d\n"))
+  expect_false(readable("\nexif\n00000000008\n4578696600004d4d\n"))
   expect_false(readable("\n"))
   # Digits counted over more than one slice of 1,048,576 bytes
   long_profile <- function(declared) sprintf("\nexif\n%.0f\n%s", declared, strrep("0a", 600000))
