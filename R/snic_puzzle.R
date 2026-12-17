@@ -485,9 +485,9 @@ png_without_unreadable_metadata <- function(file_bytes, compressed_budget = 6553
 #'
 #' A GIF frame may cover only part of the GIF's logical screen, or reach
 #' beyond it. magick then reports the frame's size but returns pixel data for
-#' the screen, so the frame is drawn on a canvas. As in current browsers, the
-#' canvas covers both the logical screen and the first frame, with the frame
-#' at its offset. A frame that covers the screen exactly is used as it is.
+#' the screen, so the frame is drawn on a canvas. The canvas covers both the
+#' logical screen and the first frame, with the frame at its offset. A frame
+#' that covers the screen exactly is used as it is.
 #'
 #' @param img A magick image, with its frames as read (not coalesced)
 #' @param header The GIF's header from parse_image_header(), or NULL; without
