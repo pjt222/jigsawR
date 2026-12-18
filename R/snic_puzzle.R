@@ -525,7 +525,9 @@ first_frame_on_canvas <- function(img, header = NULL) {
 #'   files are read, and an image with more than 16 times the limit is
 #'   refused. A baseline JPEG with a single scan is decoded at a reduced scale
 #'   (down to 1/8 of its width and height), so it may have up to 256 times the
-#'   limit.
+#'   limit; with a limit below 65,536, a JPEG whose long side is more than the
+#'   limit times its short side may be decoded at a larger scale, up to its
+#'   full size.
 #' @return A magick image with one frame
 #' @noRd
 read_snic_image <- function(image_path, max_image_pixels = NULL) {

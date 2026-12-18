@@ -25,7 +25,9 @@
   segmented and before it is embedded in the SVG, and an image with more than
   16 times the limit is refused. A baseline JPEG with a single scan is decoded
   at down to 1/8 of its width and height, so it may have up to 256 times the
-  limit. With a limit, a JPEG's IPTC metadata is not read, and a PNG's text and
+  limit; with a limit below 65,536, a JPEG whose long side is more than the
+  limit times its short side may be decoded at a larger scale, up to its full
+  size. With a limit, a JPEG's IPTC metadata is not read, and a PNG's text and
   colour profile chunks are checked before it is decoded: a chunk that fails a
   check, compressed chunks beyond 64 KiB in total and text and colour profile
   chunks after the first 1,000 are left out, and a PNG with more than 100,000
