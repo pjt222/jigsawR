@@ -531,6 +531,11 @@ test_that("a limit ends the copy of a PNG cut short after its last complete chun
   expect_identical(png_without_unreadable_metadata(declares_more), before_text)
   header_only <- c(before_text, big_endian_32(100), charToRaw("tEXt"))
   expect_identical(png_without_unreadable_metadata(header_only), before_text)
+  # The same with more than a chunk header left, for a checked and an unchecked chunk type
+  for (chunk_type in c("tEXt", "prIv")) {
+    declares_more <- c(before_text, big_endian_32(100), charToRaw(chunk_type), as.raw(1:20))
+    expect_identical(png_without_unreadable_metadata(declares_more), before_text)
+  }
   # An IEND cut short
   expect_identical(png_without_unreadable_metadata(complete[seq_len(length(complete) - 3)]), without_end)
   # A file that ends after a complete chunk is copied as it is
