@@ -970,6 +970,29 @@ test_that("an image whose file records a larger page is read at its own size", {
   }
 })
 
+test_that("a PNG that records an offset is segmented from its own pixels", {
+  skip_if_not_installed("magick")
+  control_path <- tempfile(fileext = ".png")
+  two_colours <- magick::image_append(c(magick::image_blank(20, 30, "red"), magick::image_blank(20, 30, "blue")))
+  magick::image_write(two_colours, control_path, format = "png")
+  control_bytes <- readBin(control_path, "raw", n = file.size(control_path))
+  expect_identical(rawToChar(control_bytes[13:16]), "IHDR")
+  control_array <- load_image_for_snic(control_path)$array
+  expect_gt(length(unique(as.vector(control_array))), 1)
+
+  # An oFFs chunk in pixels after IHDR; a negative offset is stored in two's complement
+  for (offset in list(c(10, 5), c(-10, -5))) {
+    offset_chunk <- png_chunk("oFFs", c(big_endian_32(offset[1] %% 2^32), big_endian_32(offset[2] %% 2^32),
+                                        as.raw(0)))
+    offset_path <- write_test_bytes(c(control_bytes[1:33], offset_chunk, control_bytes[-(1:33)]), ".png")
+    expect_true("oFFs" %in% png_chunk_names(readBin(offset_path, "raw", n = file.size(offset_path))))
+    for (pixel_limit in list(NULL, 1e6)) {
+      expect_identical(load_image_for_snic(offset_path, max_image_pixels = pixel_limit)$array,
+                       load_image_for_snic(control_path, max_image_pixels = pixel_limit)$array)
+    }
+  }
+})
+
 # ============================================================================
 # generate_puzzle() and render_puzzle_svg()
 # ============================================================================
