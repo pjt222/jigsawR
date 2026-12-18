@@ -545,9 +545,16 @@ test_that("a limit ends the copy of a PNG cut short after its last complete chun
                      big_endian_32(100), charToRaw("tEXt"))
   expect_identical(png_without_unreadable_metadata(with_left_out), before_text)
 
-  # ImageMagick fails on the file with and without a limit
+  # A whole image without IEND, then a chunk cut short: ImageMagick fails on
+  # the copy as it does on the file, though it reads the image with IEND
   skip_if_not_installed("magick")
-  png_path <- write_test_bytes(declares_more, ".png")
+  with_text <- png_with_chunks(list(png_chunk("tEXt", c(charToRaw("Comment"), as.raw(0), charToRaw("a test")))))
+  whole_without_end <- with_text[seq_len(length(with_text) - 12)]
+  image_then_cut <- c(whole_without_end, big_endian_32(100), charToRaw("tEXt"), as.raw(1:20))
+  expect_identical(png_without_unreadable_metadata(image_then_cut), whole_without_end)
+  loaded <- load_image_for_snic(write_test_bytes(with_text, ".png"), max_image_pixels = 100)
+  expect_equal(c(loaded$width, loaded$height), c(1, 1))
+  png_path <- write_test_bytes(image_then_cut, ".png")
   expect_error(load_image_for_snic(png_path, max_image_pixels = 100))
   expect_error(load_image_for_snic(png_path))
 })
