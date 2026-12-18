@@ -42,7 +42,7 @@
   and `render_puzzle_svg()` embedded a single-frame GIF's frame without its
   canvas. Without a limit, that canvas is allocated however large. A PNG that
   records an offset is now segmented from its own pixels instead of from its
-  pixels shifted by the offset, so its pieces match the embedded image (#145)
+  pixels shifted by the offset (#145)
 * The Shiny app states its 5 MB upload limit and the accepted image formats
   next to the upload control, sets `shiny.maxRequestSize` to that limit,
   scales SNIC images with more than 1,000,000 pixels down to that size, and
