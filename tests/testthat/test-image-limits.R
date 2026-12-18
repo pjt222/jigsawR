@@ -657,6 +657,20 @@ test_that("a compressed PNG chunk left out uses up its size of the budget", {
   expect_equal(checked$used, icc_size)
   # A chunk larger than the budget left is not decompressed and uses up nothing
   expect_equal(check_png_metadata_chunk("iCCP", icc_data, icc_size - 1)$used, 0)
+  # Other compressed chunks that fail their check use up their size too
+  raw_profile_text <- charToRaw(sprintf("\nexif\n%8.0f\n4578696600004d4d\n", 9))
+  failing_chunks <- list(
+    iCCP_short = c(charToRaw("icc"), as.raw(c(0, 0)), memCompress(as.raw(1:2), "gzip")),
+    iCCP_undecompressible = c(charToRaw("icc"), as.raw(c(0, 0)), as.raw(1:50)),
+    zTXt_raw_profile = c(charToRaw("Raw profile type exif"), as.raw(c(0, 0)), memCompress(raw_profile_text, "gzip")),
+    iTXt_raw_profile = c(charToRaw("Raw profile type exif"), as.raw(c(0, 1, 0, 0, 0)), memCompress(raw_profile_text, "gzip"))
+  )
+  for (chunk_kind in names(failing_chunks)) {
+    chunk_data <- failing_chunks[[chunk_kind]]
+    checked <- check_png_metadata_chunk(sub("_.*", "", chunk_kind), chunk_data, 65536)
+    expect_false(checked$keep, label = chunk_kind)
+    expect_equal(checked$used, length(chunk_data), label = chunk_kind)
+  }
   # After the profile is left out, the budget left must still hold the text
   png_bytes <- png_with_chunks(list(failing_icc, kept_text))
   filtered <- png_without_unreadable_metadata(png_bytes, compressed_budget = icc_size + text_size - 1)
