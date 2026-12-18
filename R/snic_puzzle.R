@@ -488,7 +488,9 @@ png_without_unreadable_metadata <- function(file_bytes, compressed_budget = 6553
 #' beyond it. magick then reports the frame's size but returns pixel data for
 #' the screen, so the frame is drawn on a canvas. The canvas covers both the
 #' logical screen and the first frame, with the frame at its offset. A frame
-#' that covers the screen exactly is used as it is.
+#' that covers the screen exactly is used as it is. Any other image is used
+#' at its own size, without a page its file may record, such as ImageMagick
+#' writes after a crop.
 #'
 #' @param img A magick image, with its frames as read (not coalesced)
 #' @param header The GIF's header from parse_image_header(), or NULL; without
@@ -497,7 +499,7 @@ png_without_unreadable_metadata <- function(file_bytes, compressed_budget = 6553
 #' @noRd
 first_frame_on_canvas <- function(img, header = NULL) {
   if (length(img) > 1) img <- img[1]
-  if (!identical(magick::image_info(img)$format, "GIF")) return(img)
+  if (!identical(magick::image_info(img)$format, "GIF")) return(magick::image_repage(img))
   if (is.null(header) || !identical(header$format, "gif")) return(magick::image_coalesce(img))
   canvas <- c(width = header$width, height = header$height)
   covers_screen <- all(header$screen == canvas) &&

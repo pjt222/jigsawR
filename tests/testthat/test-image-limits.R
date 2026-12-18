@@ -944,6 +944,25 @@ test_that("a GIF frame beyond the logical screen enlarges the canvas to contain 
                "must be a PNG, JPEG, GIF or BMP file")
 })
 
+test_that("an image whose file records a larger page is read at its own size", {
+  skip_if_not_installed("magick")
+  # ImageMagick records the page of a crop made without repage, in a caNv or
+  # vpAg chunk depending on its version
+  png_path <- tempfile(fileext = ".png")
+  cropped <- magick::image_crop(magick::image_blank(400, 300, "steelblue"), "100x80+50+40", repage = FALSE)
+  magick::image_write(cropped, png_path, format = "png")
+  chunk_names <- png_chunk_names(readBin(png_path, "raw", n = file.size(png_path)))
+  expect_true(any(c("caNv", "vpAg") %in% chunk_names))
+
+  for (pixel_limit in list(NULL, 1e6)) {
+    loaded <- load_image_for_snic(png_path, max_image_pixels = pixel_limit)
+    expect_equal(c(loaded$width, loaded$height), c(100, 80))
+    expect_equal(dim(loaded$array), c(80, 100, 3))
+    embedded <- embedded_image_size(paste0('<image href="', encode_image_base64(png_path, pixel_limit), '"/>'))
+    expect_equal(unname(embedded), c(100, 80))
+  }
+})
+
 # ============================================================================
 # generate_puzzle() and render_puzzle_svg()
 # ============================================================================

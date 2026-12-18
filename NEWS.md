@@ -34,7 +34,9 @@
 * SNIC puzzles use the first frame of a multi-frame image, such as an animated
   GIF, a multi-page TIFF or an icon file with several sizes, and draw a GIF's
   first frame on a canvas that covers both the GIF's logical screen and the
-  frame. Before, such images failed with a `dims` error,
+  frame. An image whose file records a larger page, as ImageMagick writes
+  after a crop, is used at its own size. Before, such images failed with a
+  `dims` error,
   and `render_puzzle_svg()` embedded a single-frame GIF's frame without its
   canvas. Without a limit, that canvas is allocated however large (#145)
 * The Shiny app states its 5 MB upload limit and the accepted image formats
