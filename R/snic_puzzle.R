@@ -418,8 +418,8 @@ check_png_metadata_chunk <- function(chunk_name, chunk_data, budget_left) {
 #' file with or without that chunk. Real files have a few dozen text
 #' chunks and at most a few thousand chunks in all; text and profile chunks
 #' after the first `max_checked_chunks` are left out unchecked, and a file
-#' with more than `max_chunks` chunks is not read, so that crafted bytes
-#' cannot keep the walk busy for seconds.
+#' with more than `max_chunks` chunks is not read, which bounds the time the
+#' walk takes.
 #'
 #' @param file_bytes The PNG's bytes, as a raw vector
 #' @param compressed_budget Largest total size, in bytes, of the compressed
