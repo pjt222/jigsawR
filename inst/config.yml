@@ -182,6 +182,8 @@ default:
     max_tab_size:
       min: 5
       max: 100
+    fusion_groups:
+      max_chars: 1000  # longest "Fuse Pieces" text the app accepts (Issue #145)
 
   # Conversion constants
   constants:

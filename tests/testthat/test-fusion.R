@@ -619,6 +619,17 @@ test_that("merge_fusion_groups: removes duplicates within group", {
   expect_equal(result[[1]], c(1, 2, 3))
 })
 
+test_that("merge_fusion_groups: large and sparse ids (#145)", {
+  # Two ranges sharing one id merge into one group; the old named-vector
+  # union-find took minutes on this input
+  result <- merge_fusion_groups(list(1:10000, 10000:20000))
+  expect_equal(result, list(1:20000))
+
+  # Large ids do not change the cost or the result
+  result <- merge_fusion_groups(list(c(1, 2000000000), c(2000000000, 5), c(7, 8)))
+  expect_equal(result, list(c(1L, 5L, 2000000000L), c(7L, 8L)))
+})
+
 test_that("merge_fusion_groups: handles NULL input", {
   expect_equal(merge_fusion_groups(NULL), list())
 })

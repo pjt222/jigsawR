@@ -31,6 +31,13 @@ PILES Syntax:
   \item n:m: Range (e.g., "1:5" = pieces 1-5)
   \item Special keywords: "center", "ring1", "R1", "C2", etc.
 }
+
+Limits (Issue #145): a range must start at 1 or above and fit in an
+integer. With \code{puzzle_result}, every piece named must belong to the
+puzzle, and all groups together may name at most
+\code{max(10 * n, 1000)} pieces, counting a piece once for each group that
+names it, where \code{n} is the number of pieces. Without it, a range may
+span at most 10,000 pieces, and single IDs are not checked.
 }
 \examples{
 # Simple pair

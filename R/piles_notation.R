@@ -92,6 +92,13 @@
 #'   \item Special keywords: "center", "ring1", "R1", "C2", etc.
 #' }
 #'
+#' Limits (Issue #145): a range must start at 1 or above and fit in an
+#' integer. With \code{puzzle_result}, every piece named must belong to the
+#' puzzle, and all groups together may name at most
+#' \code{max(10 * n, 1000)} pieces, counting a piece once for each group that
+#' names it, where \code{n} is the number of pieces. Without it, a range may
+#' span at most 10,000 pieces, and single IDs are not checked.
+#'
 #' @examples
 #' # Simple pair
 #' parse_piles("1-2")
@@ -128,38 +135,98 @@ parse_piles <- function(piles, puzzle_result = NULL, validate = TRUE) {
     return(list())
   }
 
-  # Parse each group
-  groups <- lapply(group_strings, function(gs) {
-    parse_piles_group(gs, puzzle_result)
-  })
+  # Parse each group. Keywords such as "inner" walk every piece, so each is
+  # resolved once per call and reused (Issue #145)
+  keyword_cache <- new.env(parent = emptyenv())
+
+  # With a puzzle, the ids of all groups together are capped, and the cap is
+  # checked while the groups are built (Issue #145)
+  n_pieces <- if (is.null(puzzle_result)) 0L else length(puzzle_result$pieces)
+  max_total_ids <- if (n_pieces > 0) {
+    max(piles_ids_per_piece * n_pieces, piles_min_total_ids)
+  } else {
+    Inf
+  }
+
+  groups <- vector("list", length(group_strings))
+  total_ids <- 0
+  for (group_number in seq_along(group_strings)) {
+    group_pieces <- parse_piles_group(group_strings[[group_number]], puzzle_result, keyword_cache)
+    total_ids <- total_ids + length(group_pieces)
+    if (total_ids > max_total_ids) {
+      cli::cli_abort(c(
+        "PILES string names more than {max_total_ids} pieces in all.",
+        "i" = "With a puzzle of {n_pieces} pieces, the groups may name at most {max_total_ids} pieces together, counting a piece once for each group that names it."
+      ))
+    }
+    groups[group_number] <- list(group_pieces)
+  }
+
+  # With a puzzle, every id must be one of its pieces
+  if (n_pieces > 0) {
+    all_ids <- unlist(groups, use.names = FALSE)
+    # An id too large for an integer arrives here as NA
+    if (anyNA(all_ids)) {
+      cli::cli_abort(c(
+        "PILES names a piece id too large for an integer, which is not in the puzzle.",
+        "i" = "The puzzle has {n_pieces} pieces, numbered 1 to {n_pieces}."
+      ))
+    }
+    outside_ids <- all_ids[all_ids < 1 | all_ids > n_pieces]
+    if (length(outside_ids) > 0) {
+      first_outside_id <- outside_ids[[1]]
+      cli::cli_abort(c(
+        "PILES names piece {first_outside_id}, which is not in the puzzle.",
+        "i" = "The puzzle has {n_pieces} pieces, numbered 1 to {n_pieces}."
+      ))
+    }
+  }
 
   # Flatten any nested lists and remove empty
 
   groups <- groups[lengths(groups) > 0]
 
   # Validate adjacency if requested
-
-if (validate && !is.null(puzzle_result) && length(groups) > 0) {
-    for (i in seq_along(groups)) {
-      result <- validate_fusion_group(groups[[i]], puzzle_result)
-      if (!result$valid) {
-        log_warn("PILES group {i} validation: {result$message}")
-      }
-    }
+  if (validate && !is.null(puzzle_result) && length(groups) > 0) {
+    log_fusion_group_warnings(groups, puzzle_result, group_label = "PILES group")
   }
 
   return(groups)
+}
+
+#' Log a warning for each fusion group that is not connected (internal)
+#'
+#' Validates each distinct group once; repeated identical groups are checked
+#' only at their first position (Issue #145).
+#'
+#' @param groups List of integer vectors of piece IDs
+#' @param puzzle_result Puzzle result for the adjacency lookup
+#' @param group_label Text that starts each warning
+#' @return NULL, invisibly
+#' @noRd
+log_fusion_group_warnings <- function(groups, puzzle_result, group_label) {
+  first_positions <- which(!duplicated(groups))
+  for (group_number in first_positions) {
+    validation <- validate_fusion_group(groups[[group_number]], puzzle_result)
+    if (!validation$valid) {
+      validation_message <- validation$message
+      log_warn("{group_label} {group_number} validation: {validation_message}")
+    }
+  }
+  invisible(NULL)
 }
 
 #' Parse a single PILES group (internal)
 #'
 #' @param group_str Single group string (no commas)
 #' @param puzzle_result Optional puzzle result for special keywords
+#' @param keyword_cache Optional environment that keeps resolved keywords
+#'   for the rest of one \code{parse_piles()} call
 #' @return Integer vector of piece IDs
 #' @keywords internal
-parse_piles_group <- function(group_str, puzzle_result = NULL) {
+parse_piles_group <- function(group_str, puzzle_result = NULL, keyword_cache = NULL) {
   # Handle special keywords first
-  keyword_result <- parse_piles_keyword(group_str, puzzle_result)
+  keyword_result <- parse_piles_keyword(group_str, puzzle_result, keyword_cache)
   if (!is.null(keyword_result)) {
     return(keyword_result)
   }
@@ -173,8 +240,7 @@ parse_piles_group <- function(group_str, puzzle_result = NULL) {
 
   # Handle range notation: "1:5"
   if (grepl("^\\d+:\\d+$", group_str)) {
-    parts <- as.integer(strsplit(group_str, ":")[[1]])
-    return(seq(parts[1], parts[2]))
+    return(expand_piles_range(group_str, puzzle_result))
   }
 
   # Handle ring closures: collect @n markers
@@ -197,7 +263,7 @@ parse_piles_group <- function(group_str, puzzle_result = NULL) {
   group_str <- gsub("\\[[^]]+\\]", "", group_str)
 
   # Parse the main structure with branching
-  pieces <- parse_piles_structure(group_str, puzzle_result)
+  pieces <- parse_piles_structure(group_str, puzzle_result, keyword_cache)
 
   # Apply ring closures (connect last piece to closure points)
   # For simplicity, ring closures just ensure those pieces are included
@@ -210,40 +276,126 @@ parse_piles_group <- function(group_str, puzzle_result = NULL) {
 #'
 #' @param str Structure string potentially with parentheses
 #' @param puzzle_result Optional puzzle result
+#' @param keyword_cache Optional environment that keeps resolved keywords
+#'   for the rest of one \code{parse_piles()} call
 #' @return Integer vector of piece IDs
 #' @keywords internal
-parse_piles_structure <- function(str, puzzle_result = NULL) {
-  pieces <- integer()
-
+parse_piles_structure <- function(str, puzzle_result = NULL, keyword_cache = NULL) {
   # Tokenize: split into numbers, hyphens, and parenthetical groups
   # Use a state machine approach for nested parentheses
 
   tokens <- tokenize_piles(str)
 
-  for (token in tokens) {
+  # Collect each token's pieces, then join once, instead of growing a vector
+  token_pieces <- vector("list", length(tokens))
+
+  for (token_number in seq_along(tokens)) {
+    token <- tokens[[token_number]]
     if (grepl("^\\d+$", token)) {
       # Simple number
-      pieces <- c(pieces, as.integer(token))
+      token_pieces[[token_number]] <- as.integer(token)
     } else if (grepl("^\\(", token)) {
       # Parenthetical group - recursive parse
       inner <- substr(token, 2, nchar(token) - 1)
-      branch_pieces <- parse_piles_structure(inner, puzzle_result)
-      pieces <- c(pieces, branch_pieces)
+      token_pieces[[token_number]] <- parse_piles_structure(inner, puzzle_result, keyword_cache)
     } else if (grepl("^\\d+:\\d+$", token)) {
       # Range within structure
-      parts <- as.integer(strsplit(token, ":")[[1]])
-      pieces <- c(pieces, seq(parts[1], parts[2]))
+      token_pieces[[token_number]] <- expand_piles_range(token, puzzle_result)
     } else if (grepl("^[a-zA-Z]", token)) {
       # Keyword token - parse using keyword handler
-      keyword_pieces <- parse_piles_keyword(token, puzzle_result)
+      keyword_pieces <- parse_piles_keyword(token, puzzle_result, keyword_cache)
       if (!is.null(keyword_pieces) && length(keyword_pieces) > 0) {
-        pieces <- c(pieces, keyword_pieces)
+        token_pieces[[token_number]] <- keyword_pieces
       }
     }
     # Ignore hyphens (just separators)
   }
 
+  pieces <- unlist(token_pieces, use.names = FALSE)
+  if (is.null(pieces)) {
+    pieces <- integer()
+  }
   return(unique(pieces))
+}
+
+#' Longest PILES range accepted when no puzzle is given (Issue #145)
+#'
+#' With a puzzle, a range is limited by the puzzle's piece count instead.
+#' @noRd
+piles_max_range_length <- 10000L
+
+#' Cap on the ids all groups of one PILES string may name together, per piece
+#' of the puzzle (Issue #145). Fusing every pair of neighbours as its own
+#' group names each piece about six times in a hexagonal grid, so ten leaves
+#' room; small puzzles get at least \code{piles_min_total_ids}.
+#' @noRd
+piles_ids_per_piece <- 10L
+
+#' Smallest cap on the ids of one PILES string with a puzzle (Issue #145)
+#' @noRd
+piles_min_total_ids <- 1000L
+
+#' Expand a PILES range after checking its bounds (internal)
+#'
+#' Checks the bounds of a range such as \code{"3:7"} before the vector is
+#' built, so that a short string cannot allocate or walk millions of ids
+#' (Issue #145). Piece ids start at 1 and must fit in an integer. With a
+#' puzzle, a range may not go beyond the piece count; without one, it may hold
+#' at most \code{piles_max_range_length} ids. A puzzle result without
+#' \code{pieces} counts as no puzzle.
+#'
+#' @param range_str Range token, digits on both sides of a colon
+#' @param puzzle_result Optional puzzle result whose \code{pieces} give the
+#'   piece count
+#' @return Integer vector of piece IDs
+#' @noRd
+expand_piles_range <- function(range_str, puzzle_result = NULL) {
+  # Shorten very long ranges for messages
+  range_display <- if (nchar(range_str) > 40) paste0(substr(range_str, 1, 37), "...") else range_str
+
+  bound_values <- suppressWarnings(as.numeric(strsplit(range_str, ":", fixed = TRUE)[[1]]))
+  if (length(bound_values) != 2 || anyNA(bound_values)) {
+    cli::cli_abort("Invalid PILES range {.val {range_display}}.")
+  }
+
+  lowest_id <- min(bound_values)
+  highest_id <- max(bound_values)
+  if (lowest_id < 1) {
+    cli::cli_abort(c(
+      "PILES range {.val {range_display}} starts below piece 1.",
+      "i" = "Pieces are numbered from 1."
+    ))
+  }
+  max_integer_id <- .Machine$integer.max
+  if (!is.finite(highest_id) || highest_id > max_integer_id) {
+    cli::cli_abort(c(
+      "PILES range {.val {range_display}} names a piece above the largest possible id.",
+      "i" = "Piece ids are integers up to {max_integer_id}."
+    ))
+  }
+
+  range_start <- bound_values[1]
+  range_end <- bound_values[2]
+  range_length <- abs(range_end - range_start) + 1
+  n_pieces <- if (is.null(puzzle_result)) 0L else length(puzzle_result$pieces)
+
+  if (n_pieces > 0) {
+    if (highest_id > n_pieces) {
+      cli::cli_abort(c(
+        "PILES range {.val {range_display}} goes beyond the puzzle's pieces.",
+        "i" = "The puzzle has {n_pieces} pieces, numbered 1 to {n_pieces}."
+      ))
+    }
+  } else if (range_length > piles_max_range_length) {
+    range_length_text <- format(range_length, big.mark = ",", scientific = FALSE)
+    max_length_text <- format(piles_max_range_length, big.mark = ",")
+    cli::cli_abort(c(
+      "PILES range {.val {range_display}} spans {range_length_text} pieces.",
+      "i" = "Without a puzzle, a range may span at most {max_length_text} pieces."
+    ))
+  }
+
+  seq.int(as.integer(range_start), as.integer(range_end))
 }
 
 #' Tokenize PILES string (internal)
@@ -303,11 +455,34 @@ tokenize_piles <- function(str) {
 #'
 #' @param keyword Keyword string
 #' @param puzzle_result Puzzle result (required for some keywords)
+#' @param keyword_cache Optional environment that keeps resolved keywords
+#'   for the rest of one \code{parse_piles()} call
 #' @return Integer vector of piece IDs, or NULL if not a keyword
 #' @keywords internal
-parse_piles_keyword <- function(keyword, puzzle_result = NULL) {
+parse_piles_keyword <- function(keyword, puzzle_result = NULL, keyword_cache = NULL) {
   keyword <- tolower(trimws(keyword))
 
+  # Only keyword-shaped strings are cached: a group such as "1-2-3" is not a
+  # keyword, and an environment cannot hold a name over 10,000 bytes
+  use_cache <- !is.null(keyword_cache) &&
+    nchar(keyword, type = "bytes") <= 100 &&
+    grepl("^[a-z]+[0-9]*$", keyword)
+  if (use_cache && exists(keyword, envir = keyword_cache, inherits = FALSE)) {
+    return(get(keyword, envir = keyword_cache, inherits = FALSE))
+  }
+  keyword_pieces <- resolve_piles_keyword(keyword, puzzle_result)
+  if (use_cache) {
+    assign(keyword, keyword_pieces, envir = keyword_cache)
+  }
+  keyword_pieces
+}
+
+#' Resolve one lower-case PILES keyword (internal)
+#'
+#' @inheritParams parse_piles_keyword
+#' @return Integer vector of piece IDs, or NULL if not a keyword
+#' @noRd
+resolve_piles_keyword <- function(keyword, puzzle_result = NULL) {
   # "center" - center piece of hexagonal puzzle
   if (keyword == "center") {
     return(1L)  # Center is always piece 1
@@ -775,12 +950,18 @@ parse_fusion <- function(input, puzzle_result = NULL, auto_merge = TRUE) {
     if (is_legacy) {
       result <- parse_fusion_input(input, puzzle_result, auto_merge)
     } else {
-      result <- parse_piles(input, puzzle_result, validate = !is.null(puzzle_result))
+      # Validated below, after merging, so that the adjacency checks cover
+      # each piece once rather than once per group it appears in (Issue #145)
+      result <- parse_piles(input, puzzle_result, validate = FALSE)
     }
 
     # Apply auto-merge if requested
     if (auto_merge && length(result) > 0) {
       result <- merge_fusion_groups(result)
+    }
+
+    if (!is_legacy && !is.null(puzzle_result) && length(result) > 0) {
+      log_fusion_group_warnings(result, puzzle_result, group_label = "Fusion group")
     }
 
     return(result)

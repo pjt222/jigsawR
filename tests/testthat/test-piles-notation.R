@@ -49,6 +49,79 @@ test_that("parse_piles handles range notation", {
   expect_equal(result, list(1:3, 5:7))
 })
 
+test_that("parse_piles checks a range's length before building it (#145)", {
+  # Without a puzzle, a range may span at most piles_max_range_length ids
+  expect_length(parse_piles("1:10000")[[1]], 10000)
+  expect_equal(parse_piles("5:3"), list(5:3))
+  expect_error(parse_piles("1:10001"), "at most")
+  expect_error(parse_piles("1-1:20000000"), "at most")
+  expect_error(parse_piles("1:3000000000"), "largest possible id")
+  expect_error(parse_piles("3000000000:3000000001"), "largest possible id")
+  expect_error(parse_piles("0:5"), "below piece 1")
+  expect_error(parse_piles("1:20000"), "20,000 pieces")
+
+  # With a puzzle, a range may not go beyond the piece count
+  puzzle <- generate_puzzle(
+    type = "rectangular", grid = c(2, 2), size = c(100, 100),
+    seed = 1, save_files = FALSE
+  )
+  expect_equal(parse_piles("1:4", puzzle_result = puzzle, validate = FALSE), list(1:4))
+  expect_error(parse_piles("1:5", puzzle_result = puzzle), "beyond")
+  expect_error(parse_piles("0:4", puzzle_result = puzzle), "below piece 1")
+  expect_error(parse_piles("1-1:100000", puzzle_result = puzzle), "beyond")
+})
+
+test_that("parse_piles with a puzzle refuses foreign ids and caps the total (#145)", {
+  puzzle <- generate_puzzle(
+    type = "rectangular", grid = c(2, 2), size = c(100, 100),
+    seed = 1, save_files = FALSE
+  )
+
+  # Every id must be one of the puzzle's 4 pieces
+  expect_error(parse_piles("1-2@100", puzzle_result = puzzle), "not in the puzzle")
+  expect_error(parse_piles("1 : 100000", puzzle_result = puzzle), "not in the puzzle")
+  expect_equal(parse_piles("1-2@4", puzzle_result = puzzle, validate = FALSE), list(c(1L, 2L, 4L)))
+  # An id too large for an integer is refused, not dropped as NA
+  expect_error(suppressWarnings(parse_piles("1-2-3000000000", puzzle_result = puzzle)), "not in the puzzle")
+  expect_error(suppressWarnings(parse_piles("1-2@3000000000", puzzle_result = puzzle)), "not in the puzzle")
+
+  # All groups together may name max(10 * 4, 1000) = 1000 ids
+  at_cap <- paste(rep("all", 250), collapse = ",")
+  over_cap <- paste(rep("all", 251), collapse = ",")
+  expect_length(parse_piles(at_cap, puzzle_result = puzzle, validate = FALSE), 250)
+  expect_error(parse_piles(over_cap, puzzle_result = puzzle, validate = FALSE), "at most 1000")
+
+  # Without a puzzle neither limit applies
+  expect_equal(parse_piles("1-2@100"), list(c(1L, 2L, 100L)))
+})
+
+test_that("generate_puzzle rejects fusion ids outside the puzzle (#145)", {
+  expect_error(
+    generate_puzzle(
+      type = "rectangular", grid = c(3, 4), size = c(400, 300),
+      seed = 42, fusion_groups = "1-2000000000", save_files = FALSE
+    ),
+    "not in the puzzle"
+  )
+})
+
+test_that("generate_puzzle rejects a fusion range beyond the piece count (#145)", {
+  expect_error(
+    generate_puzzle(
+      type = "rectangular", grid = c(3, 4), size = c(400, 300),
+      seed = 42, fusion_groups = "1-1:100000", save_files = FALSE
+    ),
+    "beyond"
+  )
+  expect_error(
+    generate_puzzle(
+      type = "rectangular", grid = c(3, 4), size = c(400, 300),
+      seed = 42, fusion_groups = "1:100000", save_files = FALSE
+    ),
+    "beyond"
+  )
+})
+
 test_that("parse_piles handles branching with parentheses", {
   # 1-2(-3)-4 means: 2 connects to 1, 3, and 4
   result <- parse_piles("1-2(-3)-4")
@@ -224,6 +297,56 @@ test_that("parse_piles handles inner keyword", {
   # Inner pieces: only piece 5 (center) for 3x3
   inner <- parse_piles("inner", result)
   expect_equal(inner, list(5L))
+})
+
+test_that("fusion groups are validated once each (#145)", {
+  puzzle <- generate_puzzle(
+    type = "rectangular",
+    grid = c(3, 3),
+    size = c(300, 300),
+    seed = 42,
+    save_files = FALSE
+  )
+
+  # Pieces 1 and 9 are opposite corners, so a group of them is not connected.
+  # parse_fusion() merges the three groups first and validates the result.
+  fusion_messages <- capture.output(
+    fusion_result <- parse_fusion("1-9,9-1,1-9", puzzle_result = puzzle),
+    type = "message"
+  )
+  expect_equal(fusion_result, list(c(1L, 9L)))
+  expect_equal(sum(grepl("Fusion group 1 validation", fusion_messages)), 1)
+  expect_false(any(grepl("PILES group", fusion_messages)))
+
+  # parse_piles() keeps the groups apart and validates identical ones once
+  piles_messages <- capture.output(
+    piles_result <- parse_piles("1-9,1-9", puzzle_result = puzzle),
+    type = "message"
+  )
+  expect_equal(piles_result, list(c(1L, 9L), c(1L, 9L)))
+  expect_equal(sum(grepl("validation", piles_messages)), 1)
+})
+
+test_that("parse_piles gives repeated keywords the same pieces (#145)", {
+  result <- generate_puzzle(
+    type = "rectangular",
+    grid = c(3, 3),
+    size = c(300, 300),
+    seed = 42,
+    save_files = FALSE
+  )
+
+  boundary <- parse_piles("boundary", result, validate = FALSE)[[1]]
+  # Resolved once per call, reused within a group and across groups
+  expect_equal(parse_piles("edge-edge-Edge", result, validate = FALSE), list(boundary))
+  expect_equal(parse_piles("inner,inner,INNER", result, validate = FALSE), list(5L, 5L, 5L))
+  expect_equal(parse_piles("R1-(R1)-5", result, validate = FALSE), list(c(1L, 2L, 3L, 5L)))
+})
+
+test_that("parse_piles accepts a group longer than 10,000 characters (#145)", {
+  long_chain <- paste(1:2400, collapse = "-")
+  expect_gt(nchar(long_chain), 10000)
+  expect_equal(parse_piles(long_chain), list(1:2400))
 })
 
 test_that("parse_piles handles all keyword", {
