@@ -61,6 +61,8 @@ jobs:
             any::rsvg
             any::magick
             any::zip
+            any::snic
+            any::base64enc
 
       - name: Install RCDT (archived from CRAN, install from GitHub)
         env:
