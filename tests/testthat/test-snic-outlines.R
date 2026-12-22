@@ -189,3 +189,37 @@ test_that("an enclosed piece leaves a hole that is drawn as one", {
   center <- built$pieces[[1]]$center
   expect_false(all(center > 30 & center < 60))
 })
+
+test_that("tab_meets_itself finds crossings and near touches", {
+  open_tab <- rbind(c(0, 0), c(4, 0), c(3, 3), c(7, 3), c(6, 0), c(10, 0))
+  crossed_tab <- rbind(c(0, 0), c(6, 0), c(3, 3), c(7, 3), c(4, 0), c(10, 0))
+  narrow_tab <- rbind(c(0, 0), c(4.95, 0), c(3, 3), c(7, 3), c(5.05, 0), c(10, 0))
+
+  expect_false(tab_meets_itself(open_tab, 0.2))
+  expect_true(tab_meets_itself(crossed_tab, 0.2))
+  expect_true(tab_meets_itself(narrow_tab, 0.2))
+  expect_false(tab_meets_itself(narrow_tab, 0.05))
+})
+
+test_that("tabs do not cross themselves at extreme tab settings", {
+  labels <- jagged_labels(60, 45, 20, 3)
+  for (settings in list(c(6, 50), c(1, 20), c(60, 20), c(100, 100))) {
+    built <- build_snic_pieces(labels, c(120, 90), seed = 42,
+                               tabsize = settings[1], jitter = settings[2])
+    cut_points <- lapply(built$edge_map, function(edge) {
+      steps <- regmatches(edge$forward, gregexpr("[CL][^CL]*", edge$forward))[[1]]
+      points <- rbind(edge$start)
+      for (step in steps) {
+        numbers <- as.numeric(strsplit(trimws(substring(step, 2)), " +")[[1]])
+        end <- if (startsWith(step, "C")) {
+          flatten_curves(points[nrow(points), ], step, n_steps = 40)[-1, ]
+        } else {
+          rbind(numbers)
+        }
+        points <- rbind(points, end)
+      }
+      points
+    })
+    expect_equal(NROW(find_meeting_segments(lines_to_segments(unname(cut_points)))), 0)
+  }
+})

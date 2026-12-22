@@ -668,6 +668,20 @@ flatten_curves <- function(start, path, n_steps = 20) {
   points
 }
 
+#' Whether a tab crosses or nearly touches itself
+#'
+#' @param tab_points Points along the tab
+#' @param smallest_gap Smallest distance between two parts of the tab
+#' @return TRUE or FALSE
+#' @noRd
+tab_meets_itself <- function(tab_points, smallest_gap) {
+  if (NROW(find_meeting_segments(lines_to_segments(list(tab_points)))) > 0) return(TRUE)
+  along <- cumsum(c(0, sqrt(rowSums(diff(tab_points)^2))))
+  # Points that are close along the tab are close in any case
+  far_along <- outer(along, along, function(a, b) b - a > 4 * smallest_gap)
+  any(as.matrix(stats::dist(tab_points))[far_along] < smallest_gap)
+}
+
 #' Whether a tab stays clear of all other cuts
 #'
 #' @param tab_points Points along the tab, from one end of its segment to the
@@ -726,7 +740,7 @@ tab_is_clear <- function(tab_points, segments, clearance) {
 #' Give each cut between two pieces a tab where one fits
 #'
 #' The tab goes on the longest straight part of the cut. Where it would come
-#' too close to another cut, the other side, another part and a smaller tab
+#' too close to another cut or to itself, the other side, another part and a smaller tab
 #' are tried. A cut on which none of these fits stays without a tab.
 #'
 #' @param cuts List of cuts with cell_a, cell_b (-1 for the border) and points
@@ -778,7 +792,8 @@ add_snic_tabs <- function(cuts, piece_side, seed, tabsize, jitter,
         tab_points <- flatten_curves(points[k, ], tab$forward)
         # The path has rounded numbers; the ends are the cut's own points
         tab_points[nrow(tab_points), ] <- points[k + 1, ]
-        if (tab_is_clear(tab_points, segments[-own_rows[k], 1:4, drop = FALSE], clearance)) {
+        if (!tab_meets_itself(tab_points, clearance / 3) &&
+              tab_is_clear(tab_points, segments[-own_rows[k], 1:4, drop = FALSE], clearance)) {
           forward[k] <- tab$forward
           reverse[k] <- tab$reverse
           cut$tab_segment <- k
