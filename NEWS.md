@@ -45,8 +45,9 @@
   from its own pixels; before, a PNG or TIFF with such an offset in pixels was
   segmented from its pixels shifted by it (#145)
 * The SVG of a SNIC puzzle made from an image holds the image once instead of
-  once per piece, so it is much smaller. The puzzle looks the same, but a piece
-  copied out of the SVG needs the image definition as well (#145)
+  once per piece, so it is much smaller. It looks the same in Chromium and
+  in the PNG made from it. A piece copied out of the SVG needs the image
+  definition as well (#145)
 * The image embedded in a SNIC puzzle's SVG loses its metadata, such as a
   colour profile, when the metadata is larger than 1 MiB (#145)
 * The Shiny app states its 5 MB upload limit and the accepted image formats
