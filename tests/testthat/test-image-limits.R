@@ -614,6 +614,30 @@ test_that("a limit leaves out a colour profile beyond the budget, and the image 
                    magick::image_data(read_snic_image(large_path, max_image_pixels = NULL)))
 })
 
+test_that("the embedded JPEG loses its metadata only when that is over the size to keep", {
+  skip_if_not_installed("magick")
+  photo_path <- system.file("extdata", "sample_image.jpg", package = "jigsawR")
+  img <- read_snic_image(photo_path)
+  with_metadata <- magick::image_write(img, format = "jpeg", quality = 90)
+  stripped <- magick::image_write(magick::image_strip(img), format = "jpeg", quality = 90)
+  metadata_size <- length(with_metadata) - length(stripped)
+  expect_gt(metadata_size, 1000)
+
+  expect_identical(write_jpeg_bytes(img), with_metadata)
+  expect_identical(write_jpeg_bytes(img, metadata_size), with_metadata)
+  expect_identical(write_jpeg_bytes(img, metadata_size - 1), stripped)
+  # The image passed in keeps its metadata, and the pixels are the same
+  expect_identical(magick::image_write(img, format = "jpeg", quality = 90), with_metadata)
+  expect_identical(magick::image_data(magick::image_read(stripped)),
+                   magick::image_data(magick::image_read(with_metadata)))
+
+  # encode_image_base64() embeds what write_jpeg_bytes() returns by default
+  expect_identical(formals(write_jpeg_bytes)$max_metadata_bytes, 1048576)
+  local_mocked_bindings(write_jpeg_bytes = function(img, ...) charToRaw("bytes to embed"))
+  expect_identical(encode_image_base64(photo_path),
+                   paste0("data:image/jpeg;base64,", base64enc::base64encode(charToRaw("bytes to embed"))))
+})
+
 test_that("a limit keeps compressed PNG metadata up to 64 KiB in total", {
   set.seed(145)
   # Random letters barely compress, so each chunk keeps about 6,000 bytes

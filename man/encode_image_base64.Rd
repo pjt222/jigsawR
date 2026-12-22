@@ -19,5 +19,6 @@ Base64 data URI string (e.g., "data:image/jpeg;base64,...")
 \description{
 Loads an image and encodes it as a base64 data URI string suitable
 for embedding in SVG. Only the first frame of a multi-frame image is used.
+The image's metadata is left out when it is larger than 1 MiB.
 }
 \keyword{internal}
