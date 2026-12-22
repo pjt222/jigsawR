@@ -863,7 +863,7 @@ build_snic_pieces <- function(labels, size, seed, tabsize = 6, jitter = 2,
   labels <- clean_snic_regions(labels, merge_small)
   region_labels <- sort(unique(as.vector(labels)))
   n_pieces <- length(region_labels)
-  if (n_pieces < n_superpixels / 2) {
+  if (n_pieces <= n_superpixels / 2) {
     cli::cli_warn(c(
       "Merging left {n_pieces} piece{?s} of {n_superpixels} superpixels.",
       "i" = "{.code merge_small = FALSE} keeps small and enclosed superpixels; a higher {.arg compactness} gives more even ones."

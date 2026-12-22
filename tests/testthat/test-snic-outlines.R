@@ -268,6 +268,7 @@ test_that("build_snic_pieces warns when few pieces or few tabs are left", {
   specks[15, 15] <- 3L
   specks[25, 25] <- 4L
   expect_warning(build_snic_pieces(specks, c(100, 100), seed = 1), "Merging left 1 piece of 4")
+  expect_warning(build_snic_pieces(island, c(100, 100), seed = 1), "Merging left 1 piece of 2")
   expect_no_warning(build_snic_pieces(quarters, c(100, 100), seed = 1))
   expect_warning(build_snic_pieces(quarters, c(100, 100), seed = 1, min_tab_size = 200), "have a tab")
 })
