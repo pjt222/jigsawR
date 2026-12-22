@@ -319,6 +319,21 @@ test_that("SNIC puzzle generates with test image", {
   }
 })
 
+test_that("the shared image has the width and height of a puzzle that is not square", {
+  skip_if_not(has_snic(), "snic package not available")
+  skip_if_not(has_magick(), "magick package not available")
+  skip_if_not(requireNamespace("base64enc", quietly = TRUE), "base64enc not available")
+
+  image_path <- system.file("extdata", "sample_image.jpg", package = "jigsawR")
+  # size is c(height, width); the offset enlarges the canvas but not the image
+  for (offset in c(0, 10)) {
+    result <- generate_puzzle(type = "snic", grid = 10, size = c(120, 90), seed = 42,
+                              image_path = image_path, offset = offset, save_files = FALSE)
+    image_tag <- regmatches(result$svg_content, regexpr("<image [^>]*>", result$svg_content))
+    expect_match(image_tag, ' width="90.0" height="120.0" ', fixed = TRUE)
+  }
+})
+
 test_that("SNIC puzzle is reproducible with same seed and image", {
   skip_if_not(has_snic(), "snic package not available")
   skip_if_not(has_magick(), "magick package not available")
