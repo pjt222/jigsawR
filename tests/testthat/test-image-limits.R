@@ -90,6 +90,18 @@ png_chunk_names <- function(png_bytes) {
   chunk_names
 }
 
+# The PNG without its chunks of the given type
+png_without_chunks <- function(png_bytes, chunk_type) {
+  kept <- png_bytes[1:8]
+  position <- 9
+  for (chunk_name in png_chunk_names(png_bytes)) {
+    data_length <- sum(as.numeric(png_bytes[position:(position + 3)]) * c(16777216, 65536, 256, 1))
+    if (chunk_name != chunk_type) kept <- c(kept, png_bytes[position:(position + 11 + data_length)])
+    position <- position + 12 + data_length
+  }
+  kept
+}
+
 write_test_image <- function(format, width = 30, height = 20, color = "steelblue",
                              fileext = paste0(".", format)) {
   file_path <- tempfile(fileext = fileext)
@@ -586,7 +598,8 @@ test_that("a limit leaves out a colour profile beyond the budget, and the image 
   photo_path <- system.file("extdata", "sample_image.jpg", package = "jigsawR")
   png_path <- tempfile(fileext = ".png")
   magick::image_write(magick::image_read(photo_path), png_path, format = "png")
-  png_bytes <- readBin(png_path, "raw", n = file.size(png_path))
+  # ImageMagick 7 writes the colour profile a second time, as zTXt text
+  png_bytes <- png_without_chunks(readBin(png_path, "raw", n = file.size(png_path)), "zTXt")
   # The iCCP chunk ImageMagick wrote, with 70,000 bytes that do not compress
   # added to its profile, whose header gives the profile's size
   iccp_at <- grepRaw(charToRaw("iCCP"), png_bytes, fixed = TRUE) - 4
