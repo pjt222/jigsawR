@@ -84,10 +84,10 @@ log_error("Failed to process {.file {filename}}")
 
 ## WSL R Execution
 
-This project is developed in WSL with R installed on Windows:
+This project is developed in WSL with R 4.6.1 installed on Windows:
 
 ```bash
-R_EXE="/mnt/c/Program Files/R/R-4.5.0/bin/Rscript.exe"
+R_EXE="/mnt/c/Program Files/R/R-4.6.1/bin/Rscript.exe"
 
 # Run script files (PREFERRED)
 "$R_EXE" inst/examples/generate_puzzles.R
@@ -101,6 +101,16 @@ R_EXE="/mnt/c/Program Files/R/R-4.5.0/bin/Rscript.exe"
 - `.Rprofile` auto-activates renv - don't use `--vanilla`
 - Complex `-e` commands may fail with Exit code 5 due to shell escaping
 - **Best practice**: Use script files for anything beyond trivial commands
+- Windows `Rscript.exe` needs a Windows path for a script outside the repo: pass `"$(wslpath -m <file>)"`
+
+**renv and R versions:**
+- `renv.lock` records **R 4.6.1** and renv 1.3.1, and is written from Windows R 4.6.1 (the R RStudio uses). After pulling a lockfile change, run `renv::restore()`.
+- How the lock moved to R 4.6.1 (2026-12-15), the procedure for the next R minor version: the previous lock did not restore, so renv was moved to its current version with `renv::upgrade()`, every locked CRAN package was installed at its current version with `renv::install()` (the project's `repos` option is `c(CRAN = "https://cloud.r-project.org")`), then `renv::install("RCDT@1.3.0")` and `renv::install("pjt222/putior")`, then `renv::snapshot()`. Afterwards check that every CRAN record says `"Repository": "CRAN"`. On 2026-12-15, 40 records named Posit Package Manager because renv linked those packages from its shared cache, whose copies had been installed from there. Reinstalling them with `renv::install(<packages>, rebuild = TRUE)`, which bypasses the cache (`options(renv.config.ppm.enabled = FALSE)` was also set), recorded CRAN at the same versions.
+- WSL's native R 4.6.1 (`/usr/local/bin/Rscript` -> `/opt/R/current`, rig's link to its default version, 4.6.1 as of 2026-12-15) can restore the lockfile into its own library for Linux-side runs. Two restores that named the Posit Package Manager URL `CRAN` installed binaries but stopped: at rgl, and at pkgdown, because that binary index did not yet have purrr 1.3.0 and rprojroot 2.1.2. The restore that completed was `renv::restore(exclude = c("rgl", "RCDT"), repos = c(P3M = "https://p3m.dev/cran/__linux__/noble/latest", CRAN = "https://cloud.r-project.org"))`. It ran on 2026-12-15 under renv 1.1.5 from the project library, which installed renv 1.3.1 during the restore (see the next bullet), against the lockfile before its repository fix, at the same versions. It built 25 packages from source, because renv took records whose repository is `CRAN` from the repository named `CRAN`, and linked the other 128 from the existing renv cache; a restore into an empty cache was not run. rgl (needed by RCDT) does not load without the system library `libGLU.so.1` (Ubuntu package `libglu1-mesa`), hence the `exclude`; tests that need RCDT are then skipped.
+- If R starts with "renv 1.1.5 was loaded from project library, but this project is configured to use renv 1.3.1", a restore will install renv 1.3.1. On Linux that restore rewrote `renv/activate.R` with an unfilled `..md5..` placeholder and LF line endings, after which R fails at startup with "object '..md5..' not found". The old renv writing the new template is the likely cause, so this can happen on Windows too. Restore the committed file with `git checkout -- renv/activate.R`; do not commit the rewrite.
+- The previous lockfile, which pinned base64enc 0.1-3, cannot be restored on R 4.6: base64enc 0.1-3 does not compile there, because `SETLENGTH` and related entry points no longer have declarations in R's installed header files.
+- RCDT was archived on CRAN on 2026-01-15. The lock pins the archived 1.3.0, which renv builds from source (Rtools45 on Windows). putior is pinned to a GitHub commit.
+- CI does not install from `renv.lock`: the workflows install from `DESCRIPTION` with `setup-r-dependencies`, and the shinyapps.io deploy bundles only `inst/shiny-app` with an explicit `appFiles` list (`inst/shiny-app/deploy.R`).
 
 ## Quarto Documentation
 
