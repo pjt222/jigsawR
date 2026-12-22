@@ -8,16 +8,20 @@
   seed therefore give different pieces than earlier versions (#151)
 * The pieces of an assembled SNIC puzzle fit together without overlaps or gaps:
   each cut is built once and shared by the two pieces beside it, and a tab is
-  left out where it would come too close to another cut (#151)
+  left out where it would come too close to another cut or cross itself. Very
+  large tabs or a lot of jitter therefore give fewer tabs, with a warning when
+  fewer than half of the cuts between pieces have one (#151)
 * `generate_puzzle()` and `geom_puzzle_snic()` have two new arguments for SNIC
   puzzles, also in the Shiny app. `cut_style` sets how closely the cuts follow
   the picture: `"medium"` (default), `"fine"`, `"coarse"` or `"straight"`. With
   `merge_small = TRUE` (default), superpixels with less than a tenth of the
   mean area and superpixels enclosed by another one join a neighbour, so a
-  puzzle can have fewer pieces than superpixels (#151)
-* SNIC puzzles without `image_path` can differ slightly from earlier versions:
-  short cuts have no tab, and at the default `cut_style` some cuts have another
-  course (#151)
+  puzzle can have fewer pieces than superpixels. An enclosed group of several
+  superpixels stays when it is larger than the mean area. A warning says when
+  fewer than half of the superpixels are left (#151)
+* SNIC puzzles without `image_path` can differ from earlier versions, most of
+  all with rectangular and diamond seed grids: short cuts have no tab, and at
+  the default `cut_style` some cuts have another course (#151)
 * SNIC puzzles with `seed_type = "random"` follow `seed`. Before, the seed
   points came from the session's random numbers, so the same `seed` gave
   different puzzles (#151)
