@@ -22,6 +22,10 @@ jobs:
   build:
     runs-on: ubuntu-latest
 
+    env:
+      # Use the packages this workflow installs and caches, not a renv library
+      RENV_CONFIG_AUTOLOADER_ENABLED: "FALSE"
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -37,8 +41,6 @@ jobs:
 
       - name: Setup R dependencies
         uses: r-lib/actions/setup-r-dependencies@v2
-        env:
-          RENV_CONFIG_SANDBOX_ENABLED: "FALSE"
         with:
           packages: |
             any::devtools
@@ -66,23 +68,17 @@ jobs:
 
       - name: Install RCDT (archived from CRAN, install from GitHub)
         env:
-          RENV_CONFIG_SANDBOX_ENABLED: "FALSE"
           GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
         run: |
           pak::pak("stla/RCDT")
         shell: Rscript {0}
 
       - name: Install jigsawR
-        env:
-          # Prevent renv from interfering with package installation
-          RENV_CONFIG_SANDBOX_ENABLED: "FALSE"
         run: |
           pak::local_install('.', dependencies = FALSE, upgrade = FALSE)
         shell: Rscript {0}
 
       - name: Verify jigsawR installation
-        env:
-          RENV_CONFIG_SANDBOX_ENABLED: "FALSE"
         run: |
           cat("Checking jigsawR installation...\n")
           if (requireNamespace("jigsawR", quietly = TRUE)) {
@@ -95,7 +91,6 @@ jobs:
 
       - name: Install putior and generate workflow diagrams
         env:
-          RENV_CONFIG_SANDBOX_ENABLED: "FALSE"
           GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
         run: |
           pak::pak("pjt222/putior")
@@ -103,9 +98,6 @@ jobs:
         shell: Rscript {0}
 
       - name: Render Quarto Project
-        env:
-          # Prevent renv from interfering - we use workflow-installed packages
-          RENV_CONFIG_SANDBOX_ENABLED: "FALSE"
         run: |
           quarto render quarto
 
