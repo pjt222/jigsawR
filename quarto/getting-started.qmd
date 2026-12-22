@@ -297,6 +297,8 @@ ggplot() +
 - `n_cells`: Number of superpixel cells
 - `compactness`: Shape regularity (0.0-2.0)
 - `seed_type`: Grid pattern (`"hexagonal"`, `"rectangular"`, `"diamond"`, `"random"`)
+- `cut_style`: How closely cuts follow the picture (`"fine"`, `"medium"`, `"coarse"`, `"straight"`)
+- `merge_small`: Join small and enclosed superpixels to a neighbour (default: `TRUE`)
 - `image_path`: Optional image for image-based segmentation
 
 ## Separation Modes

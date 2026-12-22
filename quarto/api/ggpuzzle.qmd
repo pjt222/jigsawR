@@ -248,6 +248,8 @@ ggplot(data) +
 | `height` | numeric | 100 | Canvas height in mm |
 | `compactness` | numeric | 0.5 | Superpixel compactness (0.0-2.0) |
 | `seed_type` | string | "hexagonal" | Seed grid: `"hexagonal"`, `"rectangular"`, `"diamond"`, `"random"` |
+| `cut_style` | string | "medium" | How closely cuts follow the picture: `"fine"`, `"medium"`, `"coarse"`, `"straight"` |
+| `merge_small` | logical | TRUE | Join small and enclosed superpixels to a neighbour |
 | `image_path` | string | NULL | Path to image file (optional) |
 
 ## Combining with Other Geoms

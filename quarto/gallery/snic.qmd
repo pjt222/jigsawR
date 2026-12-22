@@ -324,6 +324,26 @@ render_puzzle_preview(result)
 Image-based SNIC puzzles adapt piece boundaries to follow edges and features in the image, creating pieces that feel natural and meaningful rather than arbitrary.
 :::
 
+The `cut_style` parameter sets how closely the cuts follow the picture. `"straight"` cuts are the sturdiest; cuts that follow the picture leave more pieces with thin spots. Small and enclosed superpixels join a neighbour unless `merge_small = FALSE`. A lower `compactness` also lets the pieces follow the picture more closely.
+
+```{r}
+#| label: snic-cut-styles
+#| eval: !expr has_snic
+#| fig-align: center
+
+# Straight cuts between the points where pieces meet
+straight <- generate_puzzle(
+  type = "snic",
+  grid = c(30),
+  size = c(300, 200),
+  seed = 42,
+  image_path = sample_image,
+  cut_style = "straight"
+)
+
+render_puzzle_preview(straight)
+```
+
 ## Parameters Reference
 
 | Parameter | Type | Default | Description |
@@ -331,6 +351,8 @@ Image-based SNIC puzzles adapt piece boundaries to follow edges and features in 
 | `n_cells` | integer | 50 | Number of superpixel cells (pieces) |
 | `compactness` | numeric | 0.5 | Superpixel compactness (0.0-2.0). Higher = more regular shapes |
 | `seed_type` | string | "hexagonal" | Seed grid pattern: `"hexagonal"`, `"rectangular"`, `"diamond"`, `"random"` |
+| `cut_style` | string | "medium" | How closely cuts follow the picture: `"fine"`, `"medium"`, `"coarse"`, `"straight"` |
+| `merge_small` | logical | TRUE | Join small and enclosed superpixels to a neighbour |
 | `image_path` | string | NULL | Path to image file (optional; enables image-based segmentation) |
 | `seed` | integer | random | Random seed for reproducibility |
 | `offset` | numeric | 0 (mm) | Piece separation distance |

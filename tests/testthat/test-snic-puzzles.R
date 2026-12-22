@@ -2,169 +2,7 @@
 # Issue #80
 
 # ============================================================================
-# Unit Tests - Boundary Extraction (no snic dependency needed)
-# ============================================================================
-
-test_that("find_junction_vertices finds corners of single-label image", {
-  # 4x4 image with single label
-
-  labels <- matrix(1L, nrow = 4, ncol = 4)
-  junctions <- find_junction_vertices(labels)
-
-  # Should find all 4 corners
-  corners <- junctions[junctions$gx %in% c(0, 4) & junctions$gy %in% c(0, 4), ]
-  expect_equal(nrow(corners), 4)
-})
-
-test_that("find_junction_vertices finds boundaries between 2 labels", {
-  # 4x4 image: left half = 1, right half = 2
-  labels <- matrix(c(
-    1L, 1L, 2L, 2L,
-    1L, 1L, 2L, 2L,
-    1L, 1L, 2L, 2L,
-    1L, 1L, 2L, 2L
-  ), nrow = 4, ncol = 4, byrow = TRUE)
-
-  junctions <- find_junction_vertices(labels)
-
-  # Should find junction vertices along the boundary at gx=2
-  boundary_junctions <- junctions[junctions$gx == 2, ]
-  expect_true(nrow(boundary_junctions) > 0)
-})
-
-test_that("find_junction_vertices finds 3-label meeting point", {
-  # 4x4 image with 3 labels meeting at (2,2)
-  labels <- matrix(c(
-    1L, 1L, 2L, 2L,
-    1L, 1L, 2L, 2L,
-    3L, 3L, 2L, 2L,
-    3L, 3L, 2L, 2L
-  ), nrow = 4, ncol = 4, byrow = TRUE)
-
-  junctions <- find_junction_vertices(labels)
-
-  # Should find the triple junction at grid point (2,2)
-  triple_junctions <- junctions[junctions$n_labels >= 3, ]
-  expect_true(nrow(triple_junctions) > 0)
-})
-
-test_that("build_boundary_segments finds horizontal and vertical boundaries", {
-  # 4x4 image: left half = 1, right half = 2
-  labels <- matrix(c(
-    1L, 1L, 2L, 2L,
-    1L, 1L, 2L, 2L,
-    1L, 1L, 2L, 2L,
-    1L, 1L, 2L, 2L
-  ), nrow = 4, ncol = 4, byrow = TRUE)
-
-  segments <- build_boundary_segments(labels)
-
-  # Should have internal boundary segments between labels 1 and 2
-  internal_segs <- segments[segments$label_a == 1 & segments$label_b == 2, ]
-  expect_true(nrow(internal_segs) > 0)
-
-  # Should have boundary segments (label_b = -1)
-  border_segs <- segments[segments$label_b == -1, ]
-  expect_true(nrow(border_segs) > 0)
-})
-
-test_that("build_boundary_segments generates correct border segments", {
-  # Simple 2x2 image, single label
-  labels <- matrix(1L, nrow = 2, ncol = 2)
-
-  segments <- build_boundary_segments(labels)
-
-  # All segments should be border (label_b = -1)
-  expect_true(all(segments$label_b == -1))
-
-  # Should have 8 border segments (2 top + 2 bottom + 2 left + 2 right)
-  expect_equal(nrow(segments), 8)
-})
-
-test_that("build_snic_tiles creates polygons for each label", {
-  # 4x4 image with 2 labels
-  labels <- matrix(c(
-    1L, 1L, 2L, 2L,
-    1L, 1L, 2L, 2L,
-    1L, 1L, 2L, 2L,
-    1L, 1L, 2L, 2L
-  ), nrow = 4, ncol = 4, byrow = TRUE)
-
-  junctions <- find_junction_vertices(labels)
-  size <- c(200, 200)  # 200mm x 200mm
-
-  tiles <- build_snic_tiles(labels, junctions, size)
-
-  # Should have 2 tiles
-  expect_equal(length(tiles), 2)
-
-  # Each tile should have x, y, bp fields
-  for (tile in tiles) {
-    expect_true("x" %in% names(tile))
-    expect_true("y" %in% names(tile))
-    expect_true("bp" %in% names(tile))
-    expect_true(length(tile$x) >= 3)  # At least a triangle
-    expect_true(length(tile$x) == length(tile$y))
-  }
-})
-
-test_that("build_snic_tiles scales coordinates to mm", {
-  labels <- matrix(c(1L, 2L, 1L, 2L), nrow = 2, ncol = 2, byrow = TRUE)
-
-  junctions <- find_junction_vertices(labels)
-  size <- c(100, 200)  # height=100mm, width=200mm
-
-  tiles <- build_snic_tiles(labels, junctions, size)
-
-  # All x coordinates should be within [0, 200] (width)
-  for (tile in tiles) {
-    expect_true(all(tile$x >= 0 & tile$x <= 200))
-    expect_true(all(tile$y >= 0 & tile$y <= 100))
-  }
-})
-
-test_that("trace_snic_edges returns edge data", {
-  # 4x4 image with 2 labels
-  labels <- matrix(c(
-    1L, 1L, 2L, 2L,
-    1L, 1L, 2L, 2L,
-    1L, 1L, 2L, 2L,
-    1L, 1L, 2L, 2L
-  ), nrow = 4, ncol = 4, byrow = TRUE)
-
-  junctions <- find_junction_vertices(labels)
-  segments <- build_boundary_segments(labels)
-
-  edges <- trace_snic_edges(segments, junctions)
-
-  # Should find edges between labels 1 and 2
-  internal_edges <- Filter(function(e) e$cell_a != -1 && e$cell_b != -1, edges)
-  expect_true(length(internal_edges) > 0)
-})
-
-test_that("extract_snic_polygons produces valid output structure", {
-  labels <- matrix(c(
-    1L, 1L, 2L, 2L,
-    1L, 1L, 2L, 2L,
-    3L, 3L, 2L, 2L,
-    3L, 3L, 2L, 2L
-  ), nrow = 4, ncol = 4, byrow = TRUE)
-
-  size <- c(200, 200)
-  result <- extract_snic_polygons(labels, size)
-
-  expect_true("tiles" %in% names(result))
-  expect_true("adjacency" %in% names(result))
-  expect_true(length(result$tiles) == 3)  # 3 labels
-
-  # Adjacency should be a data frame
-  expect_true(is.data.frame(result$adjacency))
-  expect_true(all(c("cell_a", "cell_b", "v1_x", "v1_y", "v2_x", "v2_y") %in%
-                  names(result$adjacency)))
-})
-
-# ============================================================================
-# Dependency Check Tests
+# Availability
 # ============================================================================
 
 test_that("has_snic returns logical", {
@@ -182,6 +20,21 @@ test_that("has_magick returns logical", {
 # ============================================================================
 # Error Handling Tests
 # ============================================================================
+
+test_that("load_image_for_snic returns the image's pixels as (H, W, 3) in 0-1", {
+  skip_if_not_installed("magick")
+  # 2 rows by 3 columns; the pixels differ by row, column and channel
+  pixels <- array(c(0, 51, 102, 153, 204, 255,
+                    10, 20, 30, 40, 50, 60,
+                    255, 128, 64, 32, 16, 8), dim = c(2, 3, 3)) / 255
+  png_path <- tempfile(fileext = ".png")
+  on.exit(unlink(png_path))
+  magick::image_write(magick::image_read(pixels), png_path, format = "png")
+
+  loaded <- load_image_for_snic(png_path)
+  expect_equal(loaded$array, pixels, tolerance = 1e-6)
+  expect_equal(c(loaded$width, loaded$height), c(3, 2))
+})
 
 test_that("generate_puzzle with snic type works without image_path (synthetic mode)", {
   skip_if_not(has_snic(), "snic package not available")
@@ -442,4 +295,110 @@ test_that("get_piece_neighbors works for snic type", {
     expect_true(is.data.frame(ni))
     expect_true(all(c("direction", "neighbor_id", "is_boundary") %in% names(ni)))
   }
+})
+
+# ============================================================================
+# Cut Style and Merging
+# ============================================================================
+
+sample_photo_puzzle <- function(...) {
+  generate_puzzle(
+    type = "snic", grid = 30, size = c(300, 200), seed = 42,
+    image_path = system.file("extdata", "sample_image.jpg", package = "jigsawR"),
+    compactness = 0.1, max_image_pixels = 40000, save_files = FALSE, ...
+  )
+}
+
+piece_paths <- function(puzzle) vapply(puzzle$pieces, `[[`, "", "path")
+
+test_that("cut_style and merge_small reach the pieces of a SNIC puzzle", {
+  skip_if_not(has_snic(), "snic package not available")
+  skip_if_not(has_magick(), "magick package not available")
+
+  # Whether the photo has superpixels to merge depends on the platform's image
+  # libraries, so the test looks at what reaches the function that merges them
+  merge_small_used <- logical()
+  build_pieces <- build_snic_pieces
+  local_mocked_bindings(build_snic_pieces = function(..., merge_small) {
+    merge_small_used <<- c(merge_small_used, merge_small)
+    build_pieces(..., merge_small = merge_small)
+  })
+
+  by_default <- sample_photo_puzzle()
+  straight <- sample_photo_puzzle(cut_style = "straight")
+  unmerged <- sample_photo_puzzle(merge_small = FALSE)
+  expect_equal(merge_small_used, c(TRUE, TRUE, FALSE))
+
+  expect_equal(by_default$parameters$cut_style, "medium")
+  expect_true(by_default$parameters$merge_small)
+  expect_equal(straight$parameters$cut_style, "straight")
+  expect_false(unmerged$parameters$merge_small)
+  expect_identical(piece_paths(sample_photo_puzzle(cut_style = "medium", merge_small = TRUE)),
+                   piece_paths(by_default))
+  expect_length(straight$pieces, length(by_default$pieces))
+  expect_false(identical(piece_paths(straight), piece_paths(by_default)))
+})
+
+test_that("a SNIC puzzle rejects an invalid cut_style or merge_small", {
+  for (cut_style in list("wavy", NULL, NA, c("fine", "medium"))) {
+    expect_error(
+      generate_snic_pieces_internal(seed = 42, grid = 4, size = c(80, 80), cut_style = cut_style),
+      "cut_style"
+    )
+  }
+  for (merge_small in list("yes", NULL, NA, c(TRUE, FALSE))) {
+    expect_error(
+      generate_snic_pieces_internal(seed = 42, grid = 4, size = c(80, 80), merge_small = merge_small),
+      "merge_small"
+    )
+  }
+})
+
+test_that("geom_puzzle_snic passes cut_style and merge_small on and draws", {
+  skip_if_not(has_snic(), "snic package not available")
+
+  layer <- geom_puzzle_snic(n_cells = 12, cut_style = "straight", merge_small = FALSE)
+  expect_equal(layer$stat_params$cut_style, "straight")
+  expect_false(layer$stat_params$merge_small)
+
+  plot <- ggplot2::ggplot(data.frame(value = 1:12), ggplot2::aes(fill = value)) +
+    geom_puzzle_snic(n_cells = 12, cut_style = "straight", merge_small = FALSE)
+  expect_s3_class(ggplot2::ggplotGrob(plot), "gtable")
+})
+
+# ============================================================================
+# Random Seed Points
+# ============================================================================
+
+test_that("random SNIC seed points follow the puzzle seed, not the session", {
+  skip_if_not(has_snic(), "snic package not available")
+
+  random_puzzle_paths <- function(seed) {
+    piece_paths(generate_puzzle(type = "snic", grid = 12, size = c(100, 100), seed = seed,
+                                seed_type = "random", save_files = FALSE))
+  }
+  set.seed(1)
+  first <- random_puzzle_paths(42)
+  draws_after_puzzle <- runif(3)
+  set.seed(2)
+  second <- random_puzzle_paths(42)
+  set.seed(1)
+  draws_alone <- runif(3)
+
+  expect_identical(first, second)
+  expect_false(identical(first, random_puzzle_paths(43)))
+  expect_identical(draws_after_puzzle, draws_alone)
+})
+
+test_that("with_rng_seed leaves a session without random numbers as it was", {
+  session_state <- get0(".Random.seed", envir = globalenv(), inherits = FALSE)
+  on.exit(if (!is.null(session_state)) {
+    assign(".Random.seed", session_state, envir = globalenv())
+  })
+  if (!is.null(session_state)) rm(".Random.seed", envir = globalenv())
+
+  expect_identical(with_rng_seed(42, runif(2)), with_rng_seed(42, runif(2)))
+  expect_false(exists(".Random.seed", envir = globalenv(), inherits = FALSE))
+  expect_length(with_rng_seed(1e10 + 0.5, runif(1)), 1)
+  expect_length(with_rng_seed(NA, runif(1)), 1)
 })

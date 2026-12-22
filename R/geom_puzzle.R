@@ -104,6 +104,22 @@ make_puzzle_layer <- function(puzzle_type,
   )
 }
 
+#' Draw the outline of a piece, with its holes
+#'
+#' @param piece Data frame with the piece's transformed x, y and subpath
+#' @param gp Graphical parameters
+#' @return A grob
+#' @noRd
+piece_outline_grob <- function(piece, gp) {
+  if (length(unique(piece$subpath)) > 1) {
+    return(grid::pathGrob(
+      x = piece$x, y = piece$y, id = piece$subpath,
+      rule = "winding", gp = gp, default.units = "native"
+    ))
+  }
+  grid::polygonGrob(x = piece$x, y = piece$y, gp = gp, default.units = "native")
+}
+
 #' Puzzle piece geom
 #'
 #' Renders puzzle pieces as filled polygons. Works with StatPuzzle to
@@ -211,15 +227,10 @@ GeomPuzzle <- ggplot2::ggproto("GeomPuzzle", ggplot2::Geom,
       if (use_fusion_rendering) {
         # Fusion-aware rendering: fill polygon + separate edge strokes
         # Pass 1: Fill polygon (no stroke - use NA not "transparent")
-        fill_grob <- grid::polygonGrob(
-          x = piece$x,
-          y = piece$y,
-          gp = grid::gpar(
-            col = NA,
-            fill = fill_color
-          ),
-          default.units = "native"
-        )
+        fill_grob <- piece_outline_grob(piece, grid::gpar(
+          col = NA,
+          fill = fill_color
+        ))
         piece_grobs <- c(piece_grobs, list(fill_grob))
 
         # Get edge data from first row (same for all rows in piece)
@@ -280,6 +291,7 @@ GeomPuzzle <- ggplot2::ggproto("GeomPuzzle", ggplot2::Geom,
             edge_grob <- grid::polylineGrob(
               x = edge_x,
               y = edge_y,
+              id = edge_coords$subpath,
               gp = grid::gpar(
                 col = edge_col,
                 lwd = first$linewidth * ggplot2::.pt,
@@ -294,17 +306,12 @@ GeomPuzzle <- ggplot2::ggproto("GeomPuzzle", ggplot2::Geom,
         }
       } else {
         # Standard rendering: single polygon with stroke
-        poly_grob <- grid::polygonGrob(
-          x = piece$x,
-          y = piece$y,
-          gp = grid::gpar(
-            col = first$colour,
-            fill = fill_color,
-            lwd = first$linewidth * ggplot2::.pt,
-            lty = first$linetype
-          ),
-          default.units = "native"
-        )
+        poly_grob <- piece_outline_grob(piece, grid::gpar(
+          col = first$colour,
+          fill = fill_color,
+          lwd = first$linewidth * ggplot2::.pt,
+          lty = first$linetype
+        ))
         piece_grobs <- c(piece_grobs, list(poly_grob))
       }
 
@@ -953,6 +960,13 @@ geom_puzzle_random <- function(mapping = NULL,
 #' @param na.rm Remove NA values? (default: FALSE).
 #' @param show.legend Include this layer in the legend? (default: NA).
 #' @param inherit.aes Inherit aesthetics from the plot? (default: TRUE).
+#' @param cut_style How the cuts of a SNIC puzzle run between the points where
+#'   pieces meet: "medium" (default) follows the picture and leaves out small
+#'   detail, "fine" keeps more of it, "coarse" keeps less, and "straight" goes
+#'   straight. Where simplified cuts would cross, they keep more detail.
+#' @param merge_small Whether SNIC superpixels with less than a tenth of the mean
+#'   area, and enclosed ones up to the mean area, join a neighbour (default:
+#'   TRUE). The puzzle can then have fewer pieces than superpixels.
 #' @param ... Other arguments passed to layer().
 #'
 #' @return A ggplot2 layer.
@@ -1001,6 +1015,8 @@ geom_puzzle_snic <- function(mapping = NULL,
                               show_labels = FALSE,
                               label_color = "black",
                               label_size = NULL,
+                              cut_style = "medium",
+                              merge_small = TRUE,
                               ...,
                               na.rm = FALSE,
                               show.legend = NA,
@@ -1010,7 +1026,8 @@ geom_puzzle_snic <- function(mapping = NULL,
     puzzle_type = "snic",
     type_params = list(image_path = image_path, n_cells = n_cells,
                        compactness = compactness, width = width, height = height,
-                       seed_type = seed_type),
+                       seed_type = seed_type, cut_style = cut_style,
+                       merge_small = merge_small),
     mapping = mapping, data = data, stat = stat, position = position,
     tabsize = tabsize, jitter = jitter, min_tab_size = min_tab_size,
     max_tab_size = max_tab_size, seed = seed, offset = offset,

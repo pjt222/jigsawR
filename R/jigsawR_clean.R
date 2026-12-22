@@ -38,6 +38,13 @@
 #' @param background "none", "white", color name, or list(type="gradient", ...)
 #' @param opacity Opacity of puzzle pieces (0.0 to 1.0)
 #' @param save_files TRUE to save SVG files
+#' @param cut_style How the cuts of a SNIC puzzle run between the points where
+#'   pieces meet: "medium" (default) follows the picture and leaves out small
+#'   detail, "fine" keeps more of it, "coarse" keeps less, and "straight" goes
+#'   straight. Where simplified cuts would cross, they keep more detail.
+#' @param merge_small Whether SNIC superpixels with less than a tenth of the mean
+#'   area, and enclosed ones up to the mean area, join a neighbour (default:
+#'   TRUE). The puzzle can then have fewer pieces than superpixels.
 #' @param output_dir Directory for output files
 #' @param filename_prefix Prefix for output files
 #' @param do_warp Apply circular warping (hexagonal only)
@@ -140,6 +147,8 @@ generate_puzzle <- function(type = "rectangular",
                             compactness = 0.5,
                             seed_type = "hexagonal",
                             max_image_pixels = NULL,
+                            cut_style = "medium",
+                            merge_small = TRUE,
                             output = NULL) {
 
   # Handle deprecated 'output' parameter
@@ -282,7 +291,9 @@ generate_puzzle <- function(type = "rectangular",
     image_path = image_path,
     compactness = compactness,
     seed_type = seed_type,
-    max_image_pixels = max_image_pixels
+    max_image_pixels = max_image_pixels,
+    cut_style = cut_style,
+    merge_small = merge_small
   )
 
   # Step 1.5: Parse and apply fusion groups with full puzzle context
@@ -393,7 +404,9 @@ generate_puzzle <- function(type = "rectangular",
       image_path = image_path,
       compactness = if (type == "snic") compactness else NULL,
       seed_type = if (type == "snic") seed_type else NULL,
-      max_image_pixels = if (type == "snic") max_image_pixels else NULL
+      max_image_pixels = if (type == "snic") max_image_pixels else NULL,
+      cut_style = if (type == "snic") cut_style else NULL,
+      merge_small = if (type == "snic") merge_small else NULL
     ),
     files = list(),
     fusion_data = if (!is.null(parsed_fusion_groups)) pieces_result$fusion_data else NULL

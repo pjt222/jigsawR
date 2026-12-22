@@ -394,7 +394,8 @@ bezier_to_points <- function(p0, cp1, cp2, p1, n_points = 20) {
 #'
 #' @param path SVG path string (d attribute)
 #' @param bezier_resolution Number of points per Bezier curve (default 20)
-#' @return Data frame with x and y columns
+#' @return Data frame with x and y columns and subpath, the number of the part
+#'   of the path (a piece with a hole has two)
 #' @examples
 #' \dontrun{
 #' # Simple rectangle
@@ -410,11 +411,15 @@ svg_path_to_polygon <- function(path, bezier_resolution = 20) {
   }
 
   coords <- list()
+  subpath <- 0L
+  subpaths <- integer(0)
   current_x <- 0
   current_y <- 0
 
   for (seg in segments) {
+    n_before <- length(coords)
     if (seg$type == "M") {
+      subpath <- subpath + 1L
       # Move to - start point
       coords[[length(coords) + 1]] <- data.frame(x = seg$x, y = seg$y)
       current_x <- seg$x
@@ -448,11 +453,14 @@ svg_path_to_polygon <- function(path, bezier_resolution = 20) {
       current_y <- seg$y
     }
     # Z (close path) - no coordinates needed, polygon auto-closes
+    if (length(coords) > n_before) subpaths[length(coords)] <- subpath
   }
 
   if (length(coords) == 0) {
     return(data.frame(x = numeric(0), y = numeric(0)))
   }
 
-  do.call(rbind, coords)
+  polygon <- do.call(rbind, coords)
+  polygon$subpath <- rep(subpaths, vapply(coords, nrow, integer(1)))
+  polygon
 }

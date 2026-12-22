@@ -12,7 +12,8 @@ svg_path_to_polygon(path, bezier_resolution = 20)
 \item{bezier_resolution}{Number of points per Bezier curve (default 20)}
 }
 \value{
-Data frame with x and y columns
+Data frame with x and y columns and subpath, the number of the part
+  of the path (a piece with a hole has two)
 }
 \description{
 Parses an SVG path string and converts it to x/y coordinates suitable

@@ -86,6 +86,8 @@ StatPuzzle <- ggplot2::ggproto("StatPuzzle", ggplot2::Stat,
     params$image_path <- params$image_path %||% NULL
     params$compactness <- params$compactness %||% 0.5
     params$seed_type <- params$seed_type %||% "hexagonal"
+    params$cut_style <- params$cut_style %||% "medium"
+    params$merge_small <- params$merge_small %||% TRUE
     # Fusion parameters
     params$fusion_groups <- params$fusion_groups %||% NULL
     params$fusion_style <- params$fusion_style %||% "none"
@@ -117,6 +119,8 @@ StatPuzzle <- ggplot2::ggproto("StatPuzzle", ggplot2::Stat,
                            image_path = NULL,
                            compactness = 0.5,
                            seed_type = "hexagonal",
+                           cut_style = "medium",
+                           merge_small = TRUE,
                            fill_direction = "forward",
                            fusion_groups = NULL,
                            fusion_style = "none",
@@ -193,6 +197,8 @@ StatPuzzle <- ggplot2::ggproto("StatPuzzle", ggplot2::Stat,
       image_path = image_path,
       compactness = compactness,
       seed_type = seed_type,
+      cut_style = cut_style,
+      merge_small = merge_small,
       # Fusion parameters
       fusion_groups = fusion_groups,
       fusion_style = fusion_style,

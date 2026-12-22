@@ -29,6 +29,8 @@ default:
     n_superpixels: 50
     compactness: 0.5
     seed_type: "hexagonal"
+    cut_style: "medium"   # fine, medium, coarse or straight
+    merge_small: true     # small and enclosed superpixels join a neighbour
 
   # Shared styling defaults (apply to all puzzle types)
   styling:

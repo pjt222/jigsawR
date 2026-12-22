@@ -32,6 +32,7 @@
 #' @param seed_type SNIC seed grid type: "hexagonal", "rectangular", "diamond", "random"
 #' @param max_image_pixels NULL for no limit, or the largest number of pixels
 #'   a SNIC image is segmented at (see \code{\link{generate_puzzle}})
+#' @param cut_style,merge_small See \code{\link{generate_puzzle}}
 #' @return List with:
 #'   - pieces: List of piece objects with id, path, center, grid_pos/ring_pos
 #'   - canvas_size: c(width, height) for compact (offset=0) layout
@@ -60,7 +61,9 @@ generate_pieces_internal <- function(type = "rectangular",
                                      image_path = NULL,
                                      compactness = 0.5,
                                      seed_type = "hexagonal",
-                                     max_image_pixels = NULL) {
+                                     max_image_pixels = NULL,
+                                     cut_style = "medium",
+                                     merge_small = TRUE) {
 
   # Generate seed if not provided
   if (is.null(seed)) {
@@ -144,7 +147,9 @@ generate_pieces_internal <- function(type = "rectangular",
       fusion_groups = fusion_groups,
       fusion_style = fusion_style,
       fusion_opacity = fusion_opacity,
-      max_image_pixels = max_image_pixels
+      max_image_pixels = max_image_pixels,
+      cut_style = cut_style,
+      merge_small = merge_small
     )
   } else {
     result <- generate_rect_pieces_internal(

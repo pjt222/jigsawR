@@ -541,6 +541,17 @@ ui <- page_fluid(
                                         "diamond", "random"),
                             selected = "hexagonal"),
 
+                # Cuts
+                selectInput("snic_cut_style", "Cuts:",
+                            choices = c("Follow the picture: fine" = "fine",
+                                        "Follow the picture: medium" = "medium",
+                                        "Follow the picture: coarse" = "coarse",
+                                        "Straight" = "straight"),
+                            selected = "medium"),
+                checkboxInput("snic_merge_small",
+                              "Merge small and enclosed pieces into a neighbour",
+                              value = TRUE),
+
                 # Availability warning
                 if (!snic_available) {
                   tags$div(class = "alert alert-warning",
@@ -1303,6 +1314,8 @@ build_puzzle_params <- function(input, puzzle_type = NULL) {
   }
   compactness_val <- if (is.null(input$compactness)) 0.5 else input$compactness
   seed_type_val <- if (is.null(input$snic_seed_type)) "hexagonal" else input$snic_seed_type
+  cut_style_val <- if (is.null(input$snic_cut_style)) "medium" else input$snic_cut_style
+  merge_small_val <- if (is.null(input$snic_merge_small)) TRUE else input$snic_merge_small
 
   # Tab size constraints
   min_tab_size_val <- if (is.null(input$min_tab_size) || isTRUE(input$min_tab_size == 0)) NULL else input$min_tab_size
@@ -1330,6 +1343,8 @@ build_puzzle_params <- function(input, puzzle_type = NULL) {
     image_path = image_path_val,
     compactness = compactness_val,
     seed_type = seed_type_val,
+    cut_style = cut_style_val,
+    merge_small = merge_small_val,
     min_tab_size = min_tab_size_val,
     max_tab_size = max_tab_size_val,
     fill_direction = fill_direction_val
@@ -1433,7 +1448,9 @@ server <- function(input, output, session) {
           n_corner = 4,
           image_path = NULL,
           compactness = 0.5,
-          seed_type = "hexagonal"
+          seed_type = "hexagonal",
+          cut_style = "medium",
+          merge_small = TRUE
         ))
         # Store puzzle metadata
         puzzle_data(list(
@@ -1652,7 +1669,9 @@ server <- function(input, output, session) {
         image_path = params$image_path,
         max_image_pixels = if (puzzle_type == "snic") snic_max_image_pixels else NULL,
         compactness = params$compactness,
-        seed_type = params$seed_type
+        seed_type = params$seed_type,
+        cut_style = params$cut_style,
+        merge_small = params$merge_small
       ))
 
       # Store puzzle metadata for display and downloads
@@ -1852,6 +1871,8 @@ server <- function(input, output, session) {
         } else {
           "hexagonal"
         },
+        cut_style = if (is.null(settings$cut_style)) "medium" else settings$cut_style,
+        merge_small = if (is.null(settings$merge_small)) TRUE else settings$merge_small,
         save_files = FALSE  # Don't auto-save in Shiny app
       )
 

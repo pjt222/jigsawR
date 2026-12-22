@@ -206,7 +206,9 @@ register_download_handlers <- function(input, output, session, rv, build_puzzle_
         image_path = settings$image_path,
         max_image_pixels = if (settings$type == "snic") settings$max_image_pixels else NULL,
         compactness = settings$compactness,
-        seed_type = settings$seed_type
+        seed_type = settings$seed_type,
+        cut_style = if (is.null(settings$cut_style)) "medium" else settings$cut_style,
+        merge_small = if (is.null(settings$merge_small)) TRUE else settings$merge_small
       )
 
       writeLines(result$svg_content, file)
