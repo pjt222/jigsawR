@@ -633,7 +633,7 @@ test_that("the embedded JPEG loses its metadata only when that is over the size 
 
   # encode_image_base64() embeds what write_jpeg_bytes() returns by default
   expect_identical(formals(write_jpeg_bytes)$max_metadata_bytes, 1048576)
-  local_mocked_bindings(write_jpeg_bytes = function(img, ...) charToRaw("bytes to embed"))
+  local_mocked_bindings(write_jpeg_bytes = function(img) charToRaw("bytes to embed"))
   expect_identical(encode_image_base64(photo_path),
                    paste0("data:image/jpeg;base64,", base64enc::base64encode(charToRaw("bytes to embed"))))
 })
