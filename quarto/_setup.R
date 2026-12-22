@@ -44,7 +44,7 @@ if (is_ci) {
   # Fallback - use installed package
   suppressPackageStartupMessages(library(jigsawR))
 } else {
-  stop("jigsawR package not found. Please install with: devtools::install_github('pjt222/jigsawR')")
+  stop("jigsawR package not found. Please install with: pak::pak('pjt222/jigsawR')")
 }
 
 # Load required packages

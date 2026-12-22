@@ -65,7 +65,8 @@ flowchart TD
 
 ```r
 # Install from GitHub
-devtools::install_github("pjt222/jigsawR")
+# install.packages("pak")
+pak::pak("pjt222/jigsawR")
 
 # Generate your first puzzle
 library(jigsawR)
@@ -146,10 +147,11 @@ See the [full API reference](https://pjt222.github.io/jigsawR/api/generate-puzzl
 
 ```r
 # From GitHub (recommended)
-devtools::install_github("pjt222/jigsawR")
+# install.packages("pak")
+pak::pak("pjt222/jigsawR")
 
 # With all optional dependencies
-devtools::install_github("pjt222/jigsawR", dependencies = TRUE)
+pak::pak("pjt222/jigsawR", dependencies = TRUE)
 ```
 
 ### Requirements

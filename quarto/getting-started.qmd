@@ -16,11 +16,11 @@ source(setup_path)
 ### From GitHub (Recommended)
 
 ```r
-# Install devtools if needed
-install.packages("devtools")
+# Install pak if needed
+install.packages("pak")
 
 # Install jigsawR
-devtools::install_github("pjt222/jigsawR")
+pak::pak("pjt222/jigsawR")
 ```
 
 ### Dependencies

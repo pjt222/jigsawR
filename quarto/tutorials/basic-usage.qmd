@@ -21,7 +21,8 @@ This tutorial walks you through creating puzzles with jigsawR, from simple examp
 #| label: installation
 #| eval: false
 # Install from GitHub
-devtools::install_github("pjt222/jigsawR")
+# install.packages("pak")
+pak::pak("pjt222/jigsawR")
 
 # Load the package
 library(jigsawR)
