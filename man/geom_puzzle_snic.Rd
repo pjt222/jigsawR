@@ -32,6 +32,8 @@ geom_puzzle_snic(
   show_labels = FALSE,
   label_color = "black",
   label_size = NULL,
+  cut_style = "medium",
+  merge_small = TRUE,
   ...,
   na.rm = FALSE,
   show.legend = NA,
@@ -94,6 +96,15 @@ applies force-directed separation to avoid piece overlap when offset > 0.}
 \item{label_color}{Color for piece labels (default: "black").}
 
 \item{label_size}{Font size for labels in points. NULL for auto-sizing.}
+
+\item{cut_style}{How the cuts of a SNIC puzzle run between the points where
+pieces meet: "medium" (default) follows the picture and leaves out small
+detail, "fine" keeps more of it, "coarse" keeps less, and "straight" goes
+straight. Where simplified cuts would cross, they keep more detail.}
+
+\item{merge_small}{Whether SNIC superpixels with less than a tenth of the mean
+area, and superpixels enclosed by another one, join a neighbour (default:
+TRUE). The puzzle then has fewer pieces than superpixels.}
 
 \item{...}{Other arguments passed to layer().}
 

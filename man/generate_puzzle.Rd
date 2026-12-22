@@ -48,6 +48,8 @@ generate_puzzle(
   compactness = 0.5,
   seed_type = "hexagonal",
   max_image_pixels = NULL,
+  cut_style = "medium",
+  merge_small = TRUE,
   output = NULL
 )
 }
@@ -166,6 +168,15 @@ frame is drawn on a canvas that covers the GIF's logical screen and the
 frame, and the limit applies to that canvas. Set a limit for an image
 from an untrusted source: without one, the whole image, or a GIF's whole
 canvas, is decoded however large.}
+
+\item{cut_style}{How the cuts of a SNIC puzzle run between the points where
+pieces meet: "medium" (default) follows the picture and leaves out small
+detail, "fine" keeps more of it, "coarse" keeps less, and "straight" goes
+straight. Where simplified cuts would cross, they keep more detail.}
+
+\item{merge_small}{Whether SNIC superpixels with less than a tenth of the mean
+area, and superpixels enclosed by another one, join a neighbour (default:
+TRUE). The puzzle then has fewer pieces than superpixels.}
 
 \item{output}{DEPRECATED: Use offset parameter instead}
 }

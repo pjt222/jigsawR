@@ -27,7 +27,9 @@ generate_pieces_internal(
   image_path = NULL,
   compactness = 0.5,
   seed_type = "hexagonal",
-  max_image_pixels = NULL
+  max_image_pixels = NULL,
+  cut_style = "medium",
+  merge_small = TRUE
 )
 }
 \arguments{
@@ -77,6 +79,8 @@ generate_pieces_internal(
 
 \item{max_image_pixels}{NULL for no limit, or the largest number of pixels
 a SNIC image is segmented at (see \code{\link{generate_puzzle}})}
+
+\item{cut_style, merge_small}{See \code{\link{generate_puzzle}}}
 }
 \value{
 List with:

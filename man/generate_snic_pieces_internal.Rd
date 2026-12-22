@@ -18,7 +18,9 @@ generate_snic_pieces_internal(
   fusion_groups = NULL,
   fusion_style = "none",
   fusion_opacity = 1,
-  max_image_pixels = NULL
+  max_image_pixels = NULL,
+  cut_style = "medium",
+  merge_small = TRUE
 )
 }
 \arguments{
@@ -50,6 +52,15 @@ generate_snic_pieces_internal(
 
 \item{max_image_pixels}{NULL for no limit, or the largest number of pixels
 to segment (see \code{\link{generate_puzzle}})}
+
+\item{cut_style}{How the cuts of a SNIC puzzle run between the points where
+pieces meet: "medium" (default) follows the picture and leaves out small
+detail, "fine" keeps more of it, "coarse" keeps less, and "straight" goes
+straight. Where simplified cuts would cross, they keep more detail.}
+
+\item{merge_small}{Whether SNIC superpixels with less than a tenth of the mean
+area, and superpixels enclosed by another one, join a neighbour (default:
+TRUE). The puzzle then has fewer pieces than superpixels.}
 }
 \value{
 List with pieces, canvas_size, type, parameters
