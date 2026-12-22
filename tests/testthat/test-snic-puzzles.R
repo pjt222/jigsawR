@@ -356,3 +356,39 @@ test_that("geom_puzzle_snic passes cut_style and merge_small on and draws", {
     geom_puzzle_snic(n_cells = 12, cut_style = "straight", merge_small = FALSE)
   expect_s3_class(ggplot2::ggplotGrob(plot), "gtable")
 })
+
+# ============================================================================
+# Random Seed Points
+# ============================================================================
+
+test_that("random SNIC seed points follow the puzzle seed, not the session", {
+  skip_if_not(has_snic(), "snic package not available")
+
+  random_puzzle_paths <- function(seed) {
+    piece_paths(generate_puzzle(type = "snic", grid = 12, size = c(100, 100), seed = seed,
+                                seed_type = "random", save_files = FALSE))
+  }
+  set.seed(1)
+  first <- random_puzzle_paths(42)
+  draws_after_puzzle <- runif(3)
+  set.seed(2)
+  second <- random_puzzle_paths(42)
+  set.seed(1)
+  draws_alone <- runif(3)
+
+  expect_identical(first, second)
+  expect_false(identical(first, random_puzzle_paths(43)))
+  expect_identical(draws_after_puzzle, draws_alone)
+})
+
+test_that("with_rng_seed leaves a session without random numbers as it was", {
+  session_state <- get0(".Random.seed", envir = globalenv(), inherits = FALSE)
+  on.exit(if (!is.null(session_state)) {
+    assign(".Random.seed", session_state, envir = globalenv())
+  })
+  if (!is.null(session_state)) rm(".Random.seed", envir = globalenv())
+
+  expect_identical(with_rng_seed(42, runif(2)), with_rng_seed(42, runif(2)))
+  expect_false(exists(".Random.seed", envir = globalenv(), inherits = FALSE))
+  expect_length(with_rng_seed(1e10 + 0.5, runif(1)), 1)
+})

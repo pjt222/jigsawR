@@ -766,7 +766,9 @@ generate_snic_pieces_internal <- function(seed, grid, size, image_path,
 
   # Generate SNIC seeds
   cli::cli_progress_step("Generating SNIC seeds (spacing={spacing}, type={seed_type})...")
-  seeds <- snic::snic_grid(arr, type = seed_type, spacing = spacing)
+  seeds <- with_rng_seed(
+    seed, snic::snic_grid(arr, type = seed_type, spacing = spacing)
+  )
 
   # Run SNIC segmentation
   cli::cli_progress_step("Running SNIC segmentation (compactness={compactness})...")
@@ -840,6 +842,31 @@ generate_snic_pieces_internal <- function(seed, grid, size, image_path,
     adjacency = snic_pieces$adjacency,
     edge_map = snic_pieces$edge_map
   )
+}
+
+#' Evaluate an expression with R's random numbers started from a seed
+#'
+#' The generator and its state in the session are the same afterwards.
+#'
+#' @param seed Number to start from
+#' @param expr Expression to evaluate
+#' @return The value of `expr`
+#' @noRd
+with_rng_seed <- function(seed, expr) {
+  session_state <- get0(".Random.seed", envir = globalenv(), inherits = FALSE)
+  session_kind <- RNGkind()
+  on.exit({
+    if (is.null(session_state)) {
+      suppressWarnings(RNGkind(session_kind[1], session_kind[2], session_kind[3]))
+      rm(".Random.seed", envir = globalenv())
+    } else {
+      assign(".Random.seed", session_state, envir = globalenv())
+    }
+  })
+  # set.seed() takes integers only; the other puzzle types take any number
+  set.seed(as.integer(seed %% .Machine$integer.max), kind = "Mersenne-Twister",
+           normal.kind = "Inversion", sample.kind = "Rejection")
+  force(expr)
 }
 
 #' Process fusion groups for SNIC puzzle
