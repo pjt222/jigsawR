@@ -105,6 +105,31 @@ test_that("parse_svg_path parses path commands", {
   expect_true("L" %in% types)
 })
 
+test_that("parse_svg_path keeps its segment structure and edge cases", {
+  parsed <- parse_svg_path(" M 1,2  C 1 2 3 4 5 6 7 8 9 10 11 12 L 3 4 A 5 6 0 1 0 7 8 Z ")
+  expect_identical(
+    parsed,
+    list(
+      list(type = "M", x = 1, y = 2),
+      list(type = "C", cp1x = 1, cp1y = 2, cp2x = 3, cp2y = 4, x = 5, y = 6),
+      list(type = "C", cp1x = 7, cp1y = 8, cp2x = 9, cp2y = 10, x = 11, y = 12),
+      list(type = "L", x = 3, y = 4),
+      list(type = "A", rx = 5, ry = 6, rotation = 0, large_arc = 1, sweep = 0,
+           x = 7, y = 8),
+      list(type = "Z")
+    )
+  )
+
+  # No commands give an empty list; a lone Z gives one segment
+  expect_identical(parse_svg_path(""), list())
+  expect_identical(parse_svg_path("Z"), list(list(type = "Z")))
+
+  # A cubic command without coordinates is an error, raised by seq()
+  expect_error(parse_svg_path("M 0 0 C"), "wrong sign")
+  empty_cubic_error <- tryCatch(parse_svg_path("M 0 0 C"), error = identity)
+  expect_identical(deparse(conditionCall(empty_cubic_error)[[1]]), "seq.default")
+})
+
 test_that("reverse_path_segments reverses path direction", {
   path <- "M 0 0 L 10 0 L 10 10 Z"
   parsed <- parse_svg_path(path)
