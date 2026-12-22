@@ -127,8 +127,8 @@ test_that("pieces cover the puzzle without overlapping, for every cut style", {
   for (name in names(label_matrices)) {
     for (cut_style in names(snic_cut_tolerances)) {
       for (merge_small in c(TRUE, FALSE)) {
-        built <- build_snic_pieces(label_matrices[[name]], size, seed = 42,
-                                   cut_style = cut_style, merge_small = merge_small)
+        built <- suppressWarnings(build_snic_pieces(label_matrices[[name]], size, seed = 42,
+                                   cut_style = cut_style, merge_small = merge_small))
         covering <- count_covering_pieces(built$pieces, size)
         expect_true(all(covering == 1), info = paste(name, cut_style, merge_small))
       }
