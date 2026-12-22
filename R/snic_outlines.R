@@ -134,8 +134,8 @@ widen_corner_contacts <- function(labels) {
 #' two pixels of a region touch at a corner only. Parts of a region that are
 #' cut off from its largest part always join a neighbour. With merge_small,
 #' so do regions with less than a tenth of the mean area, and a region takes
-#' in each region it encloses, and each group of regions it encloses that is
-#' not larger than the mean area.
+#' in each region or group of regions it encloses that is not larger than the
+#' mean area.
 #'
 #' @param labels Integer matrix of labels
 #' @param merge_small Whether to merge small and enclosed regions
@@ -239,13 +239,14 @@ reachable_labels <- function(neighbors, from, without) {
 
 #' Find a region that encloses others
 #'
-#' A group of neighbouring regions that is larger than largest_group stays: a
-#' frame around the picture must not take in the whole picture.
+#' What is enclosed can be one region or a group of neighbouring regions. When
+#' it is larger than largest_group it stays, so that a frame does not take in a
+#' whole picture.
 #'
 #' @param shared Data frame from count_shared_sides()
 #' @param region_sizes Number of pixels of each region
-#' @param largest_group Largest number of pixels of an enclosed group of
-#'   several regions
+#' @param largest_group Largest number of pixels of an enclosed region or
+#'   group
 #' @return NULL, or a list with around, the label of the enclosing region, and
 #'   inside, a region or group of regions that can be reached from the border
 #'   only through it
@@ -259,7 +260,7 @@ find_enclosed_labels <- function(shared, region_sizes, largest_group) {
     remaining <- setdiff(all_labels, c(candidate, reachable_labels(neighbors, -1L, candidate)))
     while (length(remaining) > 0) {
       group <- reachable_labels(neighbors, remaining[1], candidate)
-      if (length(group) == 1 || sum(region_sizes[group]) <= largest_group) {
+      if (sum(region_sizes[group]) <= largest_group) {
         return(list(around = candidate, inside = group))
       }
       remaining <- setdiff(remaining, group)

@@ -15,10 +15,9 @@
   puzzles, also in the Shiny app. `cut_style` sets how closely the cuts follow
   the picture: `"medium"` (default), `"fine"`, `"coarse"` or `"straight"`. With
   `merge_small = TRUE` (default), superpixels with less than a tenth of the
-  mean area and superpixels enclosed by another one join a neighbour, so a
-  puzzle can have fewer pieces than superpixels. An enclosed group of several
-  superpixels stays when it is larger than the mean area. A warning says when
-  fewer than half of the superpixels are left (#151)
+  mean area, and enclosed ones up to the mean area, join a neighbour, so a
+  puzzle can have fewer pieces than superpixels. A warning says when half of
+  the superpixels or fewer are left (#151)
 * SNIC puzzles without `image_path` can differ from earlier versions, most of
   all with rectangular and diamond seed grids: short cuts have no tab, and at
   the default `cut_style` some cuts have another course (#151)

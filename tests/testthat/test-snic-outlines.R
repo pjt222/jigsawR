@@ -224,18 +224,42 @@ test_that("tabs do not cross themselves at extreme tab settings", {
   }
 })
 
-test_that("a frame around the picture does not take in the whole picture", {
+test_that("enclosed regions join only up to the mean area", {
   framed <- matrix(1L, 40, 40)
   framed[6:35, 6:35] <- jagged_labels(30, 30, 9, 2) + 1L
-  cleaned <- clean_snic_regions(framed, merge_small = TRUE)
-  expect_gt(length(unique(as.vector(cleaned))), 5)
+  expect_gt(length(unique(as.vector(clean_snic_regions(framed, merge_small = TRUE)))), 5)
 
-  # A group no larger than a piece does join
-  pair <- jagged_labels(40, 40, 4, 0) * 10L
-  pair[] <- rep(c(10L, 20L), each = 800)
-  pair[10:13, 8:9] <- 30L
-  pair[10:13, 10:11] <- 40L
+  # One enclosed region: 900 of 1600 pixels stay, 100 join
+  large <- matrix(1L, 40, 40)
+  large[6:35, 6:35] <- 2L
+  expect_equal(clean_snic_regions(large, merge_small = TRUE), large)
+  small <- matrix(1L, 40, 40)
+  small[16:25, 16:25] <- 2L
+  expect_equal(unique(as.vector(clean_snic_regions(small, merge_small = TRUE))), 1)
+
+  # A group of two, each larger than a small region, together below the mean
+  pair <- matrix(rep(c(10L, 20L), each = 800), 40, 40)
+  pair[8:17, 4:8] <- 30L
+  pair[8:17, 9:13] <- 40L
   expect_equal(sort(unique(as.vector(clean_snic_regions(pair, merge_small = TRUE)))), c(10, 20))
+})
+
+test_that("find_misplaced_cuts finds a hole outside its region or turned round", {
+  traced <- trace_snic_cuts(island)
+  lines <- lapply(traced$cuts, `[[`, "points")
+  is_hole <- vapply(traced$outlines, function(outline) {
+    signed_area(outline_points(outline, lines)) < 0
+  }, TRUE)
+  expect_equal(sum(is_hole), 1)
+  expect_length(find_misplaced_cuts(traced, lines, is_hole), 0)
+
+  hole_cut <- traced$outlines[[which(is_hole)]]$cuts
+  outside <- lines
+  outside[hole_cut] <- lapply(outside[hole_cut], `+`, 20)
+  expect_true(all(hole_cut %in% find_misplaced_cuts(traced, outside, is_hole)))
+  turned <- lines
+  turned[hole_cut] <- lapply(turned[hole_cut], function(points) points[rev(seq_len(nrow(points))), ])
+  expect_true(all(hole_cut %in% find_misplaced_cuts(traced, turned, is_hole)))
 })
 
 test_that("build_snic_pieces warns when few pieces or few tabs are left", {
