@@ -62,6 +62,12 @@ RUN Rscript -e " \
 # ===========================================================================
 FROM deps AS app
 
+# Set ImageMagick's max-memory-request policy (commented out as packaged)
+RUN sed -i 's|^</policymap>|  <policy domain="system" name="max-memory-request" value="512MiB"/>\n&|' \
+      /etc/ImageMagick-6/policy.xml && \
+    grep -q '^  <policy domain="system" name="max-memory-request" value="512MiB"/>$' \
+      /etc/ImageMagick-6/policy.xml
+
 # Create app user (HF Spaces runs as uid 1000)
 RUN useradd -m -u 1000 appuser
 
