@@ -657,11 +657,8 @@ load_image_for_snic <- function(image_path, max_image_pixels = NULL) {
   img_width <- info$width
   img_height <- info$height
 
-  # Convert to raw array (H x W x channels)
-  arr <- as.numeric(magick::image_data(img, channels = "rgb")) / 255
-  dim(arr) <- c(3, img_width, img_height)
-  # Rearrange from (channels, W, H) to (H, W, channels)
-  arr <- aperm(arr, c(3, 2, 1))
+  # magick's as.numeric() method returns an (H, W, channels) array in 0-1
+  arr <- as.numeric(magick::image_data(img, channels = "rgb"))
 
   list(
     array = arr,

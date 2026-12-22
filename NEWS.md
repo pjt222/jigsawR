@@ -2,6 +2,11 @@
 
 ## Bug Fixes
 
+* SNIC puzzles made from an image follow the image. Before, the image was
+  segmented from values that were too small and in the wrong places, so at the
+  default compactness the pieces followed the seed grid. The pieces of a SNIC
+  puzzle made from an image can differ from earlier versions; without
+  `image_path` they are unchanged (#151)
 * `parse_piles()` checks a range's bounds before building it. A range must
   start at 1 or above and fit in an integer. With a puzzle, a range beyond
   the piece count is an error; without one, a range may span at most 10,000

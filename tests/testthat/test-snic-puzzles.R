@@ -183,6 +183,21 @@ test_that("has_magick returns logical", {
 # Error Handling Tests
 # ============================================================================
 
+test_that("load_image_for_snic returns the image's pixels as (H, W, 3) in 0-1", {
+  skip_if_not_installed("magick")
+  # 2 rows by 3 columns; the pixels differ by row, column and channel
+  pixels <- array(c(0, 51, 102, 153, 204, 255,
+                    10, 20, 30, 40, 50, 60,
+                    255, 128, 64, 32, 16, 8), dim = c(2, 3, 3)) / 255
+  png_path <- tempfile(fileext = ".png")
+  on.exit(unlink(png_path))
+  magick::image_write(magick::image_read(pixels), png_path, format = "png")
+
+  loaded <- load_image_for_snic(png_path)
+  expect_equal(loaded$array, pixels, tolerance = 1e-6)
+  expect_equal(c(loaded$width, loaded$height), c(3, 2))
+})
+
 test_that("generate_puzzle with snic type works without image_path (synthetic mode)", {
   skip_if_not(has_snic(), "snic package not available")
 
