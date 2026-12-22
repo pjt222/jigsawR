@@ -858,8 +858,16 @@ add_snic_tabs <- function(cuts, piece_side, seed, tabsize, jitter,
 build_snic_pieces <- function(labels, size, seed, tabsize = 6, jitter = 2,
                               min_tab_size = NULL, max_tab_size = NULL,
                               cut_style = "medium", merge_small = TRUE) {
+  n_superpixels <- length(unique(as.vector(labels)))
   labels <- clean_snic_regions(labels, merge_small)
   region_labels <- sort(unique(as.vector(labels)))
+  n_pieces <- length(region_labels)
+  if (n_pieces < n_superpixels / 2) {
+    cli::cli_warn(c(
+      "Merging left {n_pieces} piece{?s} of {n_superpixels} superpixels.",
+      "i" = "{.code merge_small = FALSE} keeps small and enclosed superpixels; a higher {.arg compactness} gives more even ones."
+    ))
+  }
   regions <- matrix(match(labels, region_labels), nrow(labels))
   scale <- c(size[2] / ncol(labels), size[1] / nrow(labels))
   piece_side <- sqrt(size[1] * size[2] / length(region_labels))
@@ -874,6 +882,15 @@ build_snic_pieces <- function(labels, size, seed, tabsize = 6, jitter = 2,
     )
   }, traced$cuts, lines)
   cuts <- add_snic_tabs(cuts, piece_side, seed, tabsize, jitter, min_tab_size, max_tab_size)
+  between_pieces <- vapply(cuts, function(cut) cut$cell_b >= 0, logical(1))
+  n_cuts <- sum(between_pieces)
+  n_tabs <- sum(vapply(cuts[between_pieces], function(cut) !is.na(cut$tab_segment), logical(1)))
+  if (tabsize > 0 && n_tabs < n_cuts / 2) {
+    cli::cli_warn(c(
+      "Only {n_tabs} of {n_cuts} cuts between pieces have a tab; the others leave no room for one.",
+      "i" = "Smaller tabs or less {.arg jitter} may fit."
+    ))
+  }
 
   outline_regions <- vapply(traced$outlines, `[[`, numeric(1), "label")
   pixels <- split(seq_along(regions), regions)

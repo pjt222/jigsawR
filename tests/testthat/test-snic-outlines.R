@@ -204,8 +204,8 @@ test_that("tab_meets_itself finds crossings and near touches", {
 test_that("tabs do not cross themselves at extreme tab settings", {
   labels <- jagged_labels(60, 45, 20, 3)
   for (settings in list(c(6, 50), c(1, 20), c(60, 20), c(100, 100))) {
-    built <- build_snic_pieces(labels, c(120, 90), seed = 42,
-                               tabsize = settings[1], jitter = settings[2])
+    built <- suppressWarnings(build_snic_pieces(labels, c(120, 90), seed = 42,
+                                                tabsize = settings[1], jitter = settings[2]))
     cut_points <- lapply(built$edge_map, function(edge) {
       steps <- regmatches(edge$forward, gregexpr("[CL][^CL]*", edge$forward))[[1]]
       points <- rbind(edge$start)
@@ -236,4 +236,14 @@ test_that("a frame around the picture does not take in the whole picture", {
   pair[10:13, 8:9] <- 30L
   pair[10:13, 10:11] <- 40L
   expect_equal(sort(unique(as.vector(clean_snic_regions(pair, merge_small = TRUE)))), c(10, 20))
+})
+
+test_that("build_snic_pieces warns when few pieces or few tabs are left", {
+  specks <- matrix(1L, 30, 30)
+  specks[5, 5] <- 2L
+  specks[15, 15] <- 3L
+  specks[25, 25] <- 4L
+  expect_warning(build_snic_pieces(specks, c(100, 100), seed = 1), "Merging left 1 piece of 4")
+  expect_no_warning(build_snic_pieces(quarters, c(100, 100), seed = 1))
+  expect_warning(build_snic_pieces(quarters, c(100, 100), seed = 1, min_tab_size = 200), "have a tab")
 })
