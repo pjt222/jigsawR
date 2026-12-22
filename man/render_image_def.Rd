@@ -16,7 +16,7 @@ List with id and defs, the SVG <defs> element
 }
 \description{
 The image is stored once and each piece refers to it by its id. The id is
-derived from the image and its size, so that a puzzle never refers to the
-image of another puzzle in the same HTML page.
+derived from the image and its size, so that a puzzle never refers to a
+different image of another puzzle in the same HTML page.
 }
 \keyword{internal}

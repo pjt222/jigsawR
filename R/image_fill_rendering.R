@@ -91,8 +91,8 @@ render_image_clip_defs <- function(pieces) {
 #' Render the shared image definition for image-filled pieces
 #'
 #' The image is stored once and each piece refers to it by its id. The id is
-#' derived from the image and its size, so that a puzzle never refers to the
-#' image of another puzzle in the same HTML page.
+#' derived from the image and its size, so that a puzzle never refers to a
+#' different image of another puzzle in the same HTML page.
 #'
 #' @param image_data_uri Base64 data URI of the source image
 #' @param width,height Size at which the image is drawn, in mm
