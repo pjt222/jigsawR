@@ -194,7 +194,7 @@ render_puzzle_svg <- function(positioned, fill = "none", fills = NULL,
     check_max_image_pixels(max_image_pixels)
     image_data_uri <- encode_image_base64(image_path, max_image_pixels)
     # The canvas size before offset expansion; size is c(height, width)
-    puzzle_size <- positioned$parameters$size
+    puzzle_size <- positioned$parameters$size %||% rev(positioned$canvas_size)
     image_def <- render_image_def(image_data_uri, width = puzzle_size[2], height = puzzle_size[1])
     piece_fill_defs <- c(piece_fill_defs, image_def$defs)
     piece_elements <- render_image_filled_pieces(
