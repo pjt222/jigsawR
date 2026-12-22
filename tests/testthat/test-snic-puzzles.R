@@ -391,4 +391,5 @@ test_that("with_rng_seed leaves a session without random numbers as it was", {
   expect_identical(with_rng_seed(42, runif(2)), with_rng_seed(42, runif(2)))
   expect_false(exists(".Random.seed", envir = globalenv(), inherits = FALSE))
   expect_length(with_rng_seed(1e10 + 0.5, runif(1)), 1)
+  expect_length(with_rng_seed(NA, runif(1)), 1)
 })
