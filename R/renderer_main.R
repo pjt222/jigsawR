@@ -47,6 +47,9 @@ sanitize_svg_attr <- function(value) {
 #' @param inline Logical; if TRUE, omit XML declaration for inline HTML embedding.
 #'   Use TRUE when embedding SVG in HTML (e.g., Shiny apps). Default: FALSE.
 #' @param image_path Path to an image file for SNIC image-fill rendering (NULL for no image)
+#' @param max_image_pixels NULL (the default) to embed the image at its full
+#'   size, or the largest number of pixels of the embedded image; a larger
+#'   image is reduced to it, as in \code{\link{generate_puzzle}}
 #' @return Complete SVG string
 #'
 #' @examples
@@ -65,7 +68,7 @@ render_puzzle_svg <- function(positioned, fill = "none", fills = NULL,
                                background = "white", opacity = 1.0,
                                show_labels = FALSE, label_color = "black",
                                label_size = NULL, inline = FALSE,
-                               image_path = NULL) {
+                               image_path = NULL, max_image_pixels = NULL) {
 
   # Get number of pieces for color generation
   n_pieces <- length(positioned$pieces)
@@ -188,7 +191,8 @@ render_puzzle_svg <- function(positioned, fill = "none", fills = NULL,
 
   # Image fill rendering for SNIC puzzles
   if (!is.null(image_path) && puzzle_type == "snic" && file.exists(image_path)) {
-    image_data_uri <- encode_image_base64(image_path)
+    check_max_image_pixels(max_image_pixels)
+    image_data_uri <- encode_image_base64(image_path, max_image_pixels)
     # Get image dimensions from parameters
     img_w <- positioned$parameters$image_width
     img_h <- positioned$parameters$image_height

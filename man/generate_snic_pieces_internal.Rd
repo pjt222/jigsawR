@@ -17,7 +17,8 @@ generate_snic_pieces_internal(
   max_tab_size = NULL,
   fusion_groups = NULL,
   fusion_style = "none",
-  fusion_opacity = 1
+  fusion_opacity = 1,
+  max_image_pixels = NULL
 )
 }
 \arguments{
@@ -46,6 +47,9 @@ generate_snic_pieces_internal(
 \item{fusion_style}{Style for fused edges}
 
 \item{fusion_opacity}{Opacity for fusion regions}
+
+\item{max_image_pixels}{NULL for no limit, or the largest number of pixels
+to segment (see \code{\link{generate_puzzle}})}
 }
 \value{
 List with pieces, canvas_size, type, parameters

@@ -18,6 +18,39 @@
   "Download complete" builds the puzzle from the settings of the last Generate,
   as the preview does, instead of from the current grid, size, boundary,
   fusion and type-specific inputs (#145)
+* `generate_puzzle()` has a new argument, `max_image_pixels`, for SNIC puzzles
+  (default `NULL`, no limit). With a limit, the image's format and size are
+  read from its header before it is decoded: only PNG, JPEG, GIF and BMP files
+  are accepted, an image with more pixels is reduced to the limit before it is
+  segmented and before it is embedded in the SVG, and an image with more than
+  16 times the limit is refused. A baseline JPEG with a single scan is decoded
+  at down to 1/8 of its width and height, so it may have up to 256 times the
+  limit; with a limit below 65,536, a JPEG whose long side is more than the
+  limit times its short side may be decoded at a larger scale, up to its full
+  size. With a limit, a JPEG's IPTC metadata is not read, and a PNG's text and
+  colour profile chunks are checked before it is decoded: a chunk that fails a
+  check, compressed chunks beyond 64 KiB in total and text and colour profile
+  chunks after the first 1,000 are left out, and a PNG with more than 100,000
+  chunks is refused.
+  `render_puzzle_svg()` takes the same argument for the embedded image (#145)
+* SNIC puzzles use the first frame of a multi-frame image, such as an animated
+  GIF, a multi-page TIFF or an icon file with several sizes, and draw a GIF's
+  first frame on a canvas that covers both the GIF's logical screen and the
+  frame. An image whose file records a page of another size, as ImageMagick
+  writes after a crop, is used at its own size. Before, such images failed with a
+  `dims` error,
+  and `render_puzzle_svg()` embedded a single-frame GIF's frame without its
+  canvas. Without a limit, that canvas is allocated however large. An image
+  whose file records an offset, but no page of another size, is now segmented
+  from its own pixels; before, a PNG or TIFF with such an offset in pixels was
+  segmented from its pixels shifted by it (#145)
+* The image embedded in a SNIC puzzle's SVG loses its metadata, such as a
+  colour profile, when the metadata is larger than 1 MiB (#145)
+* The Shiny app states its 5 MB upload limit and the accepted image formats
+  next to the upload control, sets `shiny.maxRequestSize` to that limit,
+  scales SNIC images with more than 1,000,000 pixels down to that size, and
+  refuses images with more than 16,000,000 pixels, or single-scan baseline
+  JPEGs with more than 256,000,000 (#145)
 
 # jigsawR 0.4.0
 

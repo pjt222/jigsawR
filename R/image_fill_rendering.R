@@ -12,13 +12,17 @@
 #' Encode image as base64 data URI
 #'
 #' Loads an image and encodes it as a base64 data URI string suitable
-#' for embedding in SVG.
+#' for embedding in SVG. Only the first frame of a multi-frame image is used.
+#' The image's metadata is left out when it is larger than 1 MiB.
 #'
 #' @param image_path Path to the image file
+#' @param max_image_pixels NULL for no limit, or the largest number of pixels
+#'   to embed; larger images are reduced to it (see
+#'   \code{\link{generate_puzzle}})
 #' @return Base64 data URI string (e.g., "data:image/jpeg;base64,...")
 #'
 #' @keywords internal
-encode_image_base64 <- function(image_path) {
+encode_image_base64 <- function(image_path, max_image_pixels = NULL) {
   if (!has_magick()) {
     cli::cli_abort(c(
       "Package {.pkg magick} is required for image fill rendering.",
@@ -30,13 +34,30 @@ encode_image_base64 <- function(image_path) {
     cli::cli_abort("Image file not found: {.file {image_path}}")
   }
 
-  img <- magick::image_read(image_path)
+  img <- read_snic_image(image_path, max_image_pixels)
 
-  # Write to raw JPEG bytes
-  raw_bytes <- magick::image_write(img, format = "jpeg", quality = 90)
-  encoded <- base64enc::base64encode(raw_bytes)
+  encoded <- base64enc::base64encode(write_jpeg_bytes(img))
 
   paste0("data:image/jpeg;base64,", encoded)
+}
+
+#' Write an image as JPEG, without its metadata if that is large
+#'
+#' @param img A magick image
+#' @param max_metadata_bytes Largest size of the metadata to keep, in bytes
+#' @return Raw vector with the JPEG file
+#'
+#' @keywords internal
+write_jpeg_bytes <- function(img, max_metadata_bytes = 1048576) {
+  with_metadata <- magick::image_write(img, format = "jpeg", quality = 90)
+  if (length(with_metadata) <= max_metadata_bytes) return(with_metadata)
+
+  without_metadata <- magick::image_write(magick::image_strip(img), format = "jpeg", quality = 90)
+  if (length(with_metadata) - length(without_metadata) > max_metadata_bytes) {
+    without_metadata
+  } else {
+    with_metadata
+  }
 }
 
 # ============================================================================

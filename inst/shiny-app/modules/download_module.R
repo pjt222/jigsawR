@@ -204,6 +204,7 @@ register_download_handlers <- function(input, output, session, rv, build_puzzle_
         min_tab_size = params$min_tab_size,
         max_tab_size = params$max_tab_size,
         image_path = settings$image_path,
+        max_image_pixels = if (settings$type == "snic") settings$max_image_pixels else NULL,
         compactness = settings$compactness,
         seed_type = settings$seed_type
       )

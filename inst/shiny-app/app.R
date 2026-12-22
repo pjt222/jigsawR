@@ -197,6 +197,13 @@ cfg_bg <- cfg$background
 cfg_ui <- cfg$ui
 cfg_const <- cfg$constraints
 
+# Image limits for the SNIC type (Issue #145). Shiny refuses larger uploads
+# before the server sees them; larger images are reduced before segmentation.
+snic_image_limits <- cfg_const$snic_image
+snic_max_upload_mb <- if (is.null(snic_image_limits$max_upload_mb)) 5 else snic_image_limits$max_upload_mb
+snic_max_image_pixels <- if (is.null(snic_image_limits$max_pixels)) 1e6 else snic_image_limits$max_pixels
+options(shiny.maxRequestSize = snic_max_upload_mb * 1024^2)
+
 # =============================================================================
 # Load extracted modules (#108)
 # =============================================================================
@@ -489,6 +496,18 @@ ui <- page_fluid(
                 fileInput("snic_image", "Upload Image:",
                           accept = c("image/png", "image/jpeg", "image/jpg",
                                      "image/gif", "image/bmp")),
+                tags$small(class = "text-muted",
+                  paste0(
+                    "PNG, JPEG, GIF or BMP, up to ", snic_max_upload_mb, " MB. ",
+                    "Images with more than ",
+                    format(snic_max_image_pixels, big.mark = ",", scientific = FALSE),
+                    " pixels are scaled down; images with more than ",
+                    format(16 * snic_max_image_pixels, big.mark = ",", scientific = FALSE),
+                    " pixels are refused (single-scan baseline JPEGs: more than ",
+                    format(256 * snic_max_image_pixels, big.mark = ",", scientific = FALSE),
+                    ")."
+                  )
+                ),
 
                 # Number of superpixels
                 numericInput("n_superpixels", "Superpixels:",
@@ -1568,11 +1587,15 @@ server <- function(input, output, session) {
       if (!is.numeric(input$snic_height) || is.na(input$snic_height) || input$snic_height < 50 || input$snic_height > 1000) {
         validation_errors <- c(validation_errors, "Height must be between 50 and 1000 mm")
       }
-      # File size check for SNIC image upload
+      # File size check for SNIC image upload; Shiny already refuses uploads
+      # above shiny.maxRequestSize, which is set to the same limit (Issue #145)
       if (!is.null(input$snic_image)) {
         file_size <- file.info(input$snic_image$datapath)$size
-        if (!is.na(file_size) && file_size > 10 * 1024 * 1024) {
-          validation_errors <- c(validation_errors, "Image must be under 10MB")
+        if (!is.na(file_size) && file_size > snic_max_upload_mb * 1024^2) {
+          validation_errors <- c(
+            validation_errors,
+            paste0("Image must be at most ", snic_max_upload_mb, " MB")
+          )
         }
       }
     }
@@ -1627,6 +1650,7 @@ server <- function(input, output, session) {
         point_distribution = params$point_distribution,
         n_corner = params$n_corner,
         image_path = params$image_path,
+        max_image_pixels = if (puzzle_type == "snic") snic_max_image_pixels else NULL,
         compactness = params$compactness,
         seed_type = params$seed_type
       ))
@@ -1817,6 +1841,7 @@ server <- function(input, output, session) {
         } else {
           NULL
         },
+        max_image_pixels = if (settings$type == "snic") settings$max_image_pixels else NULL,
         compactness = if (settings$type == "snic" && !is.null(settings$compactness)) {
           settings$compactness
         } else {
@@ -1944,7 +1969,8 @@ server <- function(input, output, session) {
         label_color = label_color_value,
         label_size = label_size_value,
         inline = TRUE,  # Omit XML declaration for inline HTML embedding
-        image_path = pos$parameters$image_path
+        image_path = pos$parameters$image_path,
+        max_image_pixels = pos$parameters$max_image_pixels
       )
       result
     }, error = function(e) {
