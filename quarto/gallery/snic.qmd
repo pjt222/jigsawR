@@ -324,7 +324,7 @@ render_puzzle_preview(result)
 Image-based SNIC puzzles adapt piece boundaries to follow edges and features in the image, creating pieces that feel natural and meaningful rather than arbitrary.
 :::
 
-The `cut_style` parameter sets how closely the cuts follow the picture. `"straight"` cuts are the sturdiest; the more detail a cut keeps, the more pieces have thin spots. Small and enclosed superpixels join a neighbour unless `merge_small = FALSE`. A lower `compactness` also lets the pieces follow the picture more closely.
+The `cut_style` parameter sets how closely the cuts follow the picture. `"straight"` cuts are the sturdiest; cuts that follow the picture leave more pieces with thin spots. Small and enclosed superpixels join a neighbour unless `merge_small = FALSE`. A lower `compactness` also lets the pieces follow the picture more closely.
 
 ```{r}
 #| label: snic-cut-styles

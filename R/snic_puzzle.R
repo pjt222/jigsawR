@@ -863,7 +863,7 @@ with_rng_seed <- function(seed, expr) {
       assign(".Random.seed", session_state, envir = globalenv())
     }
   })
-  # set.seed() takes integers only; the other puzzle types take any number
+  # set.seed() stops at NA and at numbers beyond the integer range
   start <- if (is.finite(seed)) as.integer(seed %% .Machine$integer.max) else 0L
   set.seed(start, kind = "Mersenne-Twister",
            normal.kind = "Inversion", sample.kind = "Rejection")
