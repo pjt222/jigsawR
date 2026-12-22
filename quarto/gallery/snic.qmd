@@ -309,7 +309,7 @@ sample_image <- system.file("extdata", "sample_image.jpg", package = "jigsawR")
 result <- generate_puzzle(
   type = "snic",
   grid = c(30),
-  size = c(300, 400),
+  size = c(300, 200),
   seed = 42,
   image_path = sample_image,
   compactness = 0.5,
