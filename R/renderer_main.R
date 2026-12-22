@@ -193,18 +193,14 @@ render_puzzle_svg <- function(positioned, fill = "none", fills = NULL,
   if (!is.null(image_path) && puzzle_type == "snic" && file.exists(image_path)) {
     check_max_image_pixels(max_image_pixels)
     image_data_uri <- encode_image_base64(image_path, max_image_pixels)
-    # Get image dimensions from parameters
-    img_w <- positioned$parameters$image_width
-    img_h <- positioned$parameters$image_height
-    # Original canvas size before offset expansion — size is c(height, width)
-    original_canvas_size <- c(positioned$parameters$size[2], positioned$parameters$size[1])
+    # The canvas size before offset expansion; size is c(height, width)
+    puzzle_size <- positioned$parameters$size
+    image_def <- render_image_def(image_data_uri, width = puzzle_size[2], height = puzzle_size[1])
+    piece_fill_defs <- c(piece_fill_defs, image_def$defs)
     piece_elements <- render_image_filled_pieces(
-      positioned$pieces, image_data_uri, positioned$canvas_size,
-      canvas_offset = if (!is.null(positioned$canvas_offset)) positioned$canvas_offset else c(0, 0),
+      positioned$pieces, image_def$id,
       stroke_width = stroke_width, colors = colors,
-      opacity = opacity,
-      image_width = img_w, image_height = img_h,
-      original_canvas_size = original_canvas_size
+      opacity = opacity
     )
   }
 

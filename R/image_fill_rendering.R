@@ -88,39 +88,48 @@ render_image_clip_defs <- function(pieces) {
 # Image-Filled Piece Rendering
 # ============================================================================
 
+#' Render the shared image definition for image-filled pieces
+#'
+#' The image is stored once and each piece refers to it by its id. The id is
+#' derived from the image and its size, so that a puzzle never refers to the
+#' image of another puzzle in the same HTML page.
+#'
+#' @param image_data_uri Base64 data URI of the source image
+#' @param width,height Size at which the image is drawn, in mm
+#' @return List with id and defs, the SVG <defs> element
+#'
+#' @keywords internal
+render_image_def <- function(image_data_uri, width, height) {
+  size_attrs <- sprintf('width="%.1f" height="%.1f"', width, height)
+  image_id <- paste0("puzzle-image-", rlang::hash(paste(size_attrs, image_data_uri)))
+  list(
+    id = image_id,
+    defs = sprintf(
+      '<defs>\n  <image id="%s" href="%s" %s preserveAspectRatio="none" />\n</defs>',
+      image_id, image_data_uri, size_attrs
+    )
+  )
+}
+
 #' Render image-filled puzzle pieces
 #'
 #' Generates SVG elements where each piece shows its region of the source image,
 #' with optional stroke outlines.
 #'
 #' @param pieces List of piece objects
-#' @param image_data_uri Base64 data URI of the source image
-#' @param canvas_size Canvas dimensions c(width, height)
-#' @param canvas_offset ViewBox offset c(x, y)
+#' @param image_id Id of the shared image, from render_image_def()
 #' @param stroke_width Stroke width for piece outlines
 #' @param colors Vector of stroke colors per piece
 #' @param opacity Piece opacity (0.0 to 1.0)
-#' @param image_width Original image width in pixels
-#' @param image_height Original image height in pixels
-#' @param original_canvas_size Original canvas size before offset expansion,
-#'   used to size the clipped image correctly. If NULL, uses canvas_size.
 #' @return Character vector of SVG group elements
 #'
 #' @keywords internal
-render_image_filled_pieces <- function(pieces, image_data_uri, canvas_size,
-                                        canvas_offset = c(0, 0),
+render_image_filled_pieces <- function(pieces, image_id,
                                         stroke_width = 1.5, colors = "black",
-                                        opacity = 1.0,
-                                        image_width = NULL, image_height = NULL,
-                                        original_canvas_size = NULL) {
+                                        opacity = 1.0) {
   if (length(colors) == 1) {
     colors <- rep(colors, length(pieces))
   }
-
-  # Use original (pre-offset-expansion) canvas for image dimensions
-  orig <- original_canvas_size %||% canvas_size
-  img_w <- orig[1]  # width
-  img_h <- orig[2]  # height
 
   sapply(seq_along(pieces), function(i) {
     piece <- pieces[[i]]
@@ -138,14 +147,14 @@ render_image_filled_pieces <- function(pieces, image_data_uri, canvas_size,
       '<g%s>\n',
       '  <clipPath id="piece-%d-clip"><path d="%s" /></clipPath>\n',
       '  <g clip-path="url(#piece-%d-clip)">\n',
-      '    <image href="%s" x="%.4f" y="%.4f" width="%.1f" height="%.1f" preserveAspectRatio="none" />\n',
+      '    <use href="#%s" x="%.4f" y="%.4f" />\n',
       '  </g>\n',
       '  <path d="%s" fill="none" stroke="%s" stroke-width="%.1f" />\n',
       '</g>'),
       opacity_attr,
       piece_id, piece$path,
       piece_id,
-      image_data_uri, img_x, img_y, img_w, img_h,
+      image_id, img_x, img_y,
       piece$path, color, stroke_width
     )
   })
