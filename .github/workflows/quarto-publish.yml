@@ -75,7 +75,7 @@ jobs:
           # Prevent renv from interfering with package installation
           RENV_CONFIG_SANDBOX_ENABLED: "FALSE"
         run: |
-          devtools::install_local('.', dependencies = FALSE, force = TRUE)
+          pak::local_install('.', dependencies = FALSE, upgrade = FALSE)
         shell: Rscript {0}
 
       - name: Verify jigsawR installation
