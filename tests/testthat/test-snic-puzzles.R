@@ -228,23 +228,31 @@ test_that("render_image_clip_defs generates valid SVG", {
   expect_true(grepl("<clipPath", result))
 })
 
-test_that("render_image_filled_pieces generates SVG with image and stroke", {
+test_that("render_image_def names the image by its content and size", {
+  image_def <- render_image_def("data:image/jpeg;base64,/9j/fake==", width = 100, height = 80)
+  expect_match(image_def$defs, sprintf('<image id="%s" href="data:image/jpeg;base64,/9j/fake=="', image_def$id),
+               fixed = TRUE)
+  expect_match(image_def$defs, 'width="100.0" height="80.0" preserveAspectRatio="none"', fixed = TRUE)
+
+  expect_identical(render_image_def("data:image/jpeg;base64,/9j/fake==", 100, 80)$id, image_def$id)
+  expect_false(render_image_def("data:image/jpeg;base64,/9j/other=", 100, 80)$id == image_def$id)
+  expect_false(render_image_def("data:image/jpeg;base64,/9j/fake==", 100, 90)$id == image_def$id)
+})
+
+test_that("render_image_filled_pieces draws the shared image in each piece at its offset", {
   pieces <- list(
-    list(id = 1, path = "M 0 0 L 100 0 L 100 100 L 0 100 Z")
+    list(id = 1, path = "M 0 0 L 100 0 L 100 100 L 0 100 Z"),
+    list(id = 2, path = "M 110 5 L 210 5 L 210 105 L 110 105 Z", offset_dx = 10, offset_dy = 5)
   )
 
-  image_data_uri <- "data:image/jpeg;base64,/9j/fake=="
-  canvas_size <- c(100, 100)
+  result <- render_image_filled_pieces(pieces, "puzzle-image-1", stroke_width = 1.5, colors = "black")
 
-  result <- render_image_filled_pieces(
-    pieces, image_data_uri, canvas_size,
-    stroke_width = 1.5, colors = "black"
-  )
-
-  expect_equal(length(result), 1)
-  expect_true(grepl("<image", result[1]))
-  expect_true(grepl("clip-path", result[1]))
-  expect_true(grepl("stroke=", result[1]))
+  expect_length(result, 2)
+  expect_match(result[1], '<use href="#puzzle-image-1" x="0.0000" y="0.0000" />', fixed = TRUE)
+  expect_match(result[2], '<use href="#puzzle-image-1" x="10.0000" y="5.0000" />', fixed = TRUE)
+  expect_match(result, "clip-path")
+  expect_match(result, "stroke=")
+  expect_no_match(result, "<image")
 })
 
 test_that("encode_image_base64 errors on missing file", {
@@ -294,8 +302,11 @@ test_that("SNIC puzzle generates with test image", {
   expect_equal(result$type, "snic")
   expect_true(length(result$pieces) > 0)
 
-  # SVG should contain image elements (image fill)
-  expect_true(grepl("<image", result$svg_content))
+  # The SVG holds the image once, and each piece refers to it
+  image_ids <- regmatches(result$svg_content, gregexpr('(?<=<image id=")[^"]+', result$svg_content, perl = TRUE))[[1]]
+  expect_length(image_ids, 1)
+  used_ids <- regmatches(result$svg_content, gregexpr('(?<=<use href="#)[^"]+', result$svg_content, perl = TRUE))[[1]]
+  expect_identical(used_ids, rep(image_ids, length(result$pieces)))
 
   # Each piece should have required fields
   for (piece in result$pieces) {
@@ -305,6 +316,21 @@ test_that("SNIC puzzle generates with test image", {
     expect_equal(piece$type, "snic")
     # Paths should be closed
     expect_true(grepl("Z$", trimws(piece$path)))
+  }
+})
+
+test_that("the shared image has the width and height of a puzzle that is not square", {
+  skip_if_not(has_snic(), "snic package not available")
+  skip_if_not(has_magick(), "magick package not available")
+  skip_if_not(requireNamespace("base64enc", quietly = TRUE), "base64enc not available")
+
+  image_path <- system.file("extdata", "sample_image.jpg", package = "jigsawR")
+  # size is c(height, width); the offset enlarges the canvas but not the image
+  for (offset in c(0, 10)) {
+    result <- generate_puzzle(type = "snic", grid = 10, size = c(120, 90), seed = 42,
+                              image_path = image_path, offset = offset, save_files = FALSE)
+    image_tag <- regmatches(result$svg_content, regexpr("<image [^>]*>", result$svg_content))
+    expect_match(image_tag, ' width="90.0" height="120.0" ', fixed = TRUE)
   }
 })
 

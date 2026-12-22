@@ -6,38 +6,22 @@
 \usage{
 render_image_filled_pieces(
   pieces,
-  image_data_uri,
-  canvas_size,
-  canvas_offset = c(0, 0),
+  image_id,
   stroke_width = 1.5,
   colors = "black",
-  opacity = 1,
-  image_width = NULL,
-  image_height = NULL,
-  original_canvas_size = NULL
+  opacity = 1
 )
 }
 \arguments{
 \item{pieces}{List of piece objects}
 
-\item{image_data_uri}{Base64 data URI of the source image}
-
-\item{canvas_size}{Canvas dimensions c(width, height)}
-
-\item{canvas_offset}{ViewBox offset c(x, y)}
+\item{image_id}{Id of the shared image, from render_image_def()}
 
 \item{stroke_width}{Stroke width for piece outlines}
 
 \item{colors}{Vector of stroke colors per piece}
 
 \item{opacity}{Piece opacity (0.0 to 1.0)}
-
-\item{image_width}{Original image width in pixels}
-
-\item{image_height}{Original image height in pixels}
-
-\item{original_canvas_size}{Original canvas size before offset expansion,
-used to size the clipped image correctly. If NULL, uses canvas_size.}
 }
 \value{
 Character vector of SVG group elements
