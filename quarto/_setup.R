@@ -28,7 +28,7 @@ find_project_root <- function() {
 project_root <- find_project_root()
 
 # Loading strategy:
-# - CI: Use installed package (workflow installs via devtools::install_local)
+# - CI: Use installed package (workflow installs via pak::local_install)
 # - Local dev: Use devtools::load_all() for rapid iteration with latest source
 if (is_ci) {
   # CI mode - use the installed package (avoids renv/compile conflicts)
