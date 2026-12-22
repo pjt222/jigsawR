@@ -44,7 +44,7 @@ if (is_ci) {
   # Fallback - use installed package
   suppressPackageStartupMessages(library(jigsawR))
 } else {
-  stop("jigsawR package not found. Please install with: devtools::install_github('pjt222/jigsawR')")
+  stop("jigsawR package not found. Please install with: pak::pak('pjt222/jigsawR')")
 }
 
 # Load required packages
@@ -67,8 +67,13 @@ knitr::opts_chunk$set(
 make_svg_responsive <- function(svg_content) {
   # Remove fixed width and height attributes, keep viewBox
   # Pattern: width="123.45" or width="123"
-  svg_content <- gsub(' width="[0-9.]+"', '', svg_content)
-  svg_content <- gsub(' height="[0-9.]+"', '', svg_content)
+  # The background <rect> loses its size as well, so the page shows through.
+  # An <image> keeps its size, which places it under the pieces.
+  sized_tags <- gregexpr('<(svg|rect) [^>]*>', svg_content)
+  regmatches(svg_content, sized_tags) <- lapply(
+    regmatches(svg_content, sized_tags),
+    function(tags) gsub(' (width|height)="[0-9.]+"', '', tags)
+  )
 
   # Add width="100%" and height="auto" after the opening <svg tag
   svg_content <- sub('<svg ', '<svg width="100%" height="auto" ', svg_content)

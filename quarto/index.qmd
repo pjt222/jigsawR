@@ -88,7 +88,8 @@ ggplot() +
 
 ``` r
 # Install from GitHub
-devtools::install_github("pjt222/jigsawR")
+# install.packages("pak")
+pak::pak("pjt222/jigsawR")
 ```
 
 ::::::::::::::::::::: feature-grid

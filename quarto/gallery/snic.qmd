@@ -18,11 +18,12 @@ SNIC (Simple Non-Iterative Clustering) puzzles create pieces based on superpixel
 
 ::: {.callout-note}
 ## Package Requirements
-SNIC puzzles require the `snic` package. Image-based SNIC puzzles also require the `magick` package for image processing.
+SNIC puzzles require the `snic` package. Image-based SNIC puzzles also require the `magick` and `base64enc` packages.
 
 ```r
 install.packages("snic")
 install.packages("magick")
+install.packages("base64enc")
 ```
 :::
 
@@ -308,7 +309,7 @@ sample_image <- system.file("extdata", "sample_image.jpg", package = "jigsawR")
 result <- generate_puzzle(
   type = "snic",
   grid = c(30),
-  size = c(300, 400),
+  size = c(300, 200),
   seed = 42,
   image_path = sample_image,
   compactness = 0.5,
