@@ -698,7 +698,7 @@ load_image_for_snic <- function(image_path, max_image_pixels = NULL) {
 #'   straight. Where simplified cuts would cross, they keep more detail.
 #' @param merge_small Whether SNIC superpixels with less than a tenth of the mean
 #'   area, and superpixels enclosed by another one, join a neighbour (default:
-#'   TRUE). The puzzle then has fewer pieces than superpixels.
+#'   TRUE). The puzzle can then have fewer pieces than superpixels.
 #' @return List with pieces, canvas_size, type, parameters
 #'
 #' @keywords internal

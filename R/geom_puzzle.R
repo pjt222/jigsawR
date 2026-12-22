@@ -966,7 +966,7 @@ geom_puzzle_random <- function(mapping = NULL,
 #'   straight. Where simplified cuts would cross, they keep more detail.
 #' @param merge_small Whether SNIC superpixels with less than a tenth of the mean
 #'   area, and superpixels enclosed by another one, join a neighbour (default:
-#'   TRUE). The puzzle then has fewer pieces than superpixels.
+#'   TRUE). The puzzle can then have fewer pieces than superpixels.
 #' @param ... Other arguments passed to layer().
 #'
 #' @return A ggplot2 layer.
