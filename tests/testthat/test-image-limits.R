@@ -1013,6 +1013,9 @@ test_that("a PNG that records an offset is segmented from its own pixels", {
     for (pixel_limit in list(NULL, 1e6)) {
       expect_identical(load_image_for_snic(offset_path, max_image_pixels = pixel_limit)$array,
                        load_image_for_snic(control_path, max_image_pixels = pixel_limit)$array)
+      pixels <- magick::image_data(read_snic_image(offset_path, max_image_pixels = pixel_limit), "rgb")
+      expect_identical(as.integer(pixels[, 1, 1]), c(255L, 0L, 0L))
+      expect_identical(as.integer(pixels[, 40, 30]), c(0L, 0L, 255L))
     }
   }
 })
