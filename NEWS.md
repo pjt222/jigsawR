@@ -47,7 +47,7 @@
 * The SVG of a SNIC puzzle made from an image holds the image once instead of
   once per piece, so it is much smaller. It looks the same in Chromium and
   in the PNG made from it. A piece copied out of the SVG needs the image
-  definition as well (#145)
+  definition as well
 * The image embedded in a SNIC puzzle's SVG loses its metadata, such as a
   colour profile, when the metadata is larger than 1 MiB (#145)
 * The Shiny app states its 5 MB upload limit and the accepted image formats
