@@ -134,7 +134,8 @@ widen_corner_contacts <- function(labels) {
 #' two pixels of a region touch at a corner only. Parts of a region that are
 #' cut off from its largest part always join a neighbour. With merge_small,
 #' so do regions with less than a tenth of the mean area, and a region takes
-#' in all regions it encloses.
+#' in each region it encloses, and each group of regions it encloses that is
+#' not larger than the mean area.
 #'
 #' @param labels Integer matrix of labels
 #' @param merge_small Whether to merge small and enclosed regions
@@ -192,7 +193,7 @@ merge_regions <- function(region_codes, region_sizes, shared, smallest_area = NU
 
   if (!is.null(smallest_area)) {
     repeat {
-      enclosed <- find_enclosed_labels(shared)
+      enclosed <- find_enclosed_labels(shared, region_sizes, 10 * smallest_area)
       if (!is.null(enclosed)) {
         absorb(enclosed$inside, enclosed$around)
         next
@@ -218,27 +219,51 @@ longest_neighbor <- function(shared, region) {
   others[order(-touches$n_sides, others)][1]
 }
 
+#' Labels that can be reached from a label without passing another one
+#'
+#' @param neighbors List with the neighbours of each label, by its name
+#' @param from The label to start from; part of the result
+#' @param without The label not to pass
+#' @return Vector of labels
+#' @noRd
+reachable_labels <- function(neighbors, from, without) {
+  reached <- from
+  frontier <- from
+  while (length(frontier) > 0) {
+    frontier <- unique(unlist(neighbors[as.character(frontier)], use.names = FALSE))
+    frontier <- setdiff(frontier, c(reached, without))
+    reached <- c(reached, frontier)
+  }
+  reached
+}
+
 #' Find a region that encloses others
 #'
+#' A group of neighbouring regions that is larger than largest_group stays: a
+#' frame around the picture must not take in the whole picture.
+#'
 #' @param shared Data frame from count_shared_sides()
+#' @param region_sizes Number of pixels of each region
+#' @param largest_group Largest number of pixels of an enclosed group of
+#'   several regions
 #' @return NULL, or a list with around, the label of the enclosing region, and
-#'   inside, the labels that can be reached from the border only through it
+#'   inside, a region or group of regions that can be reached from the border
+#'   only through it
 #' @noRd
-find_enclosed_labels <- function(shared) {
+find_enclosed_labels <- function(shared, region_sizes, largest_group) {
   all_labels <- setdiff(unique(c(shared$label_a, shared$label_b)), -1L)
   neighbors <- split(c(shared$label_b, shared$label_a), c(shared$label_a, shared$label_b))
   # An enclosing region leaves some label unreachable from the outside
   for (candidate in all_labels) {
     if (length(neighbors[[as.character(candidate)]]) < 2) next
-    reached <- -1L
-    frontier <- -1L
-    while (length(frontier) > 0) {
-      frontier <- unique(unlist(neighbors[as.character(frontier)], use.names = FALSE))
-      frontier <- setdiff(frontier, c(reached, candidate))
-      reached <- c(reached, frontier)
+    remaining <- setdiff(all_labels, c(candidate, reachable_labels(neighbors, -1L, candidate)))
+    while (length(remaining) > 0) {
+      group <- reachable_labels(neighbors, remaining[1], candidate)
+      if (length(group) == 1 || sum(region_sizes[group]) <= largest_group) {
+        return(list(around = candidate, inside = group))
+      }
+      remaining <- setdiff(remaining, group)
     }
-    inside <- setdiff(all_labels, c(reached, candidate))
-    if (length(inside) > 0) return(list(around = candidate, inside = inside))
   }
   NULL
 }

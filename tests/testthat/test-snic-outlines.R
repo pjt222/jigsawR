@@ -223,3 +223,17 @@ test_that("tabs do not cross themselves at extreme tab settings", {
     expect_equal(NROW(find_meeting_segments(lines_to_segments(unname(cut_points)))), 0)
   }
 })
+
+test_that("a frame around the picture does not take in the whole picture", {
+  framed <- matrix(1L, 40, 40)
+  framed[6:35, 6:35] <- jagged_labels(30, 30, 9, 2) + 1L
+  cleaned <- clean_snic_regions(framed, merge_small = TRUE)
+  expect_gt(length(unique(as.vector(cleaned))), 5)
+
+  # A group no larger than a piece does join
+  pair <- jagged_labels(40, 40, 4, 0) * 10L
+  pair[] <- rep(c(10L, 20L), each = 800)
+  pair[10:13, 8:9] <- 30L
+  pair[10:13, 10:11] <- 40L
+  expect_equal(sort(unique(as.vector(clean_snic_regions(pair, merge_small = TRUE)))), c(10, 20))
+})
