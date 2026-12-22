@@ -119,6 +119,8 @@ generate_puzzle(
 | `image_path` | string | NULL | Path to image file (enables image-based segmentation) |
 | `compactness` | numeric | 0.5 | Superpixel compactness (0.0-2.0) |
 | `seed_type` | string | "hexagonal" | Seed grid: `"hexagonal"`, `"rectangular"`, `"diamond"`, `"random"` |
+| `cut_style` | string | "medium" | How closely cuts follow the picture: `"fine"`, `"medium"`, `"coarse"`, `"straight"` |
+| `merge_small` | logical | TRUE | Join small and enclosed superpixels to a neighbour |
 
 ## Return Value
 
