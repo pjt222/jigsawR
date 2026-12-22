@@ -315,9 +315,19 @@ test_that("cut_style and merge_small reach the pieces of a SNIC puzzle", {
   skip_if_not(has_snic(), "snic package not available")
   skip_if_not(has_magick(), "magick package not available")
 
+  # Whether the photo has superpixels to merge depends on the platform's image
+  # libraries, so the test looks at what reaches the function that merges them
+  merge_small_used <- logical()
+  build_pieces <- build_snic_pieces
+  local_mocked_bindings(build_snic_pieces = function(..., merge_small) {
+    merge_small_used <<- c(merge_small_used, merge_small)
+    build_pieces(..., merge_small = merge_small)
+  })
+
   by_default <- sample_photo_puzzle()
   straight <- sample_photo_puzzle(cut_style = "straight")
   unmerged <- sample_photo_puzzle(merge_small = FALSE)
+  expect_equal(merge_small_used, c(TRUE, TRUE, FALSE))
 
   expect_equal(by_default$parameters$cut_style, "medium")
   expect_true(by_default$parameters$merge_small)
@@ -327,7 +337,6 @@ test_that("cut_style and merge_small reach the pieces of a SNIC puzzle", {
                    piece_paths(by_default))
   expect_length(straight$pieces, length(by_default$pieces))
   expect_false(identical(piece_paths(straight), piece_paths(by_default)))
-  expect_gt(length(unmerged$pieces), length(by_default$pieces))
 })
 
 test_that("a SNIC puzzle rejects an invalid cut_style or merge_small", {
